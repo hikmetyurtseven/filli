@@ -1,0 +1,34 @@
+# Rust build artifacts
+/target/
+**/*.rs.bk
+*.pdb
+
+# Node / Frontend
+/ui/node_modules/
+/ui/dist/
+/ui/.vite/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Local environment & secrets
+.env
+.env.*
+*.pem
+*.key
+connections.json
+history.json
+settings.json
+
+# OS / Editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+.vscode/
+.idea/
+
+# Note: windows-release/ and linux-release/ are intentionally NOT ignored
+# so packaged release files can be tracked or uploaded directly to GitHub Releases.

@@ -1,0 +1,88 @@
+name: Release Build
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact_name: filli-windows-x86_64
+            binary: target/release/filli.exe
+          - os: ubuntu-latest
+            artifact_name: filli-linux-x86_64
+            binary: target/release/filli
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libssl-dev
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Build UI
+        working-directory: ui
+        run: |
+          npm install
+          npm run build
+
+      - name: Build Rust release binary
+        run: cargo build --release
+
+      - name: Package Windows release
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist-pkg | Out-Null
+          Copy-Item target/release/filli.exe dist-pkg/
+          Copy-Item LICENSE, README.md dist-pkg/
+          Compress-Archive -Path dist-pkg/* -DestinationPath "${{ matrix.artifact_name }}.zip" -Force
+
+      - name: Package Linux release
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p dist-pkg
+          cp target/release/filli dist-pkg/
+          chmod +x dist-pkg/filli
+          cp LICENSE README.md dist-pkg/
+          tar -czvf "${{ matrix.artifact_name }}.tar.gz" -C dist-pkg .
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: |
+            ${{ matrix.artifact_name }}.zip
+            ${{ matrix.artifact_name }}.tar.gz
+          if-no-files-found: error
+
+      - name: Attach to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            ${{ matrix.artifact_name }}.zip
+            ${{ matrix.artifact_name }}.tar.gz

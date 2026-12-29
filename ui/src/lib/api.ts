@@ -1,0 +1,229 @@
+import type {
+  ActiveSessionInfo,
+  ApplyChangesResponse,
+  AppSettings,
+  ConnectionProfile,
+  ConnectionTestRequest,
+  ConnectionTestResponse,
+  DatabaseInfo,
+  DeleteRowOp,
+  ExportResponse,
+  FilterRule,
+  NewColumnSpec,
+  QueryHistoryItem,
+  SqlExecuteResponse,
+  TableDataResponse,
+  TableInfo,
+  TableStructureResponse,
+  UpdateRowOp,
+} from '@/types'
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, {
+    headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) },
+    ...init,
+  })
+  const text = await res.text()
+  let data: unknown = {}
+  if (text) {
+    try {
+      data = JSON.parse(text)
+    } catch {
+      data = { error: text }
+    }
+  }
+  if (!res.ok) {
+    const errMsg =
+      typeof data === 'object' && data && 'error' in data
+        ? String((data as { error: unknown }).error)
+        : `HTTP ${res.status} hatası`
+    throw new Error(errMsg)
+  }
+  return data as T
+}
+
+export const api = {
+  getSession: () => request<ActiveSessionInfo>('/api/session'),
+  listConnections: () => request<ConnectionProfile[]>('/api/connections'),
+  saveConnection: (profile: Partial<ConnectionProfile>) =>
+    request<ConnectionProfile>('/api/connections', {
+      method: 'POST',
+      body: JSON.stringify(profile),
+    }),
+  deleteConnection: (id: string) =>
+    request<{ ok: boolean }>(`/api/connections/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+  parseUrl: (url: string) =>
+    request<{
+      host: string
+      port: number
+      username: string
+      password: string
+      database: string
+      ssl_mode: string
+    }>('/api/connections/parse-url', {
+      method: 'POST',
+      body: JSON.stringify({ url }),
+    }),
+  testConnection: (conn: ConnectionTestRequest) =>
+    request<ConnectionTestResponse>('/api/connections/test', {
+      method: 'POST',
+      body: JSON.stringify(conn),
+    }),
+  connect: (payload: {
+    profile_id?: string | null
+    name?: string
+    environment?: string
+    connection: ConnectionTestRequest
+  }) =>
+    request<ActiveSessionInfo>('/api/connect', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  disconnect: () => request<{ ok: boolean }>('/api/disconnect', { method: 'POST' }),
+
+  listDatabases: () => request<DatabaseInfo[]>('/api/databases'),
+  createDatabase: (payload: {
+    name: string
+    owner?: string
+    encoding?: string
+    template?: string
+    comment?: string
+  }) =>
+    request<{ ok: boolean; sql: string; message: string }>('/api/databases', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  switchDatabase: (database: string) =>
+    request<ActiveSessionInfo>('/api/databases/switch', {
+      method: 'POST',
+      body: JSON.stringify({ database }),
+    }),
+  dropDatabase: (name: string, force: boolean) =>
+    request<{ ok: boolean; sql: string; message: string }>('/api/databases/drop', {
+      method: 'POST',
+      body: JSON.stringify({ name, force }),
+    }),
+
+  listSchemas: () => request<string[]>('/api/schemas'),
+  listTables: (schema?: string) =>
+    request<TableInfo[]>(
+      schema ? `/api/tables?schema=${encodeURIComponent(schema)}` : '/api/tables',
+    ),
+  getTableStructure: (schema: string, table: string) =>
+    request<TableStructureResponse>(
+      `/api/tables/structure?schema=${encodeURIComponent(schema)}&table=${encodeURIComponent(table)}`,
+    ),
+  getTableData: (payload: {
+    schema: string
+    table: string
+    limit: number
+    offset: number
+    order_by?: string | null
+    order_dir?: 'ASC' | 'DESC'
+    filters: FilterRule[]
+    quick_search?: string
+  }) =>
+    request<TableDataResponse>('/api/tables/data', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  applyChanges: (payload: {
+    schema: string
+    table: string
+    inserts: Record<string, unknown>[]
+    updates: UpdateRowOp[]
+    deletes: DeleteRowOp[]
+    preview_only?: boolean
+  }) =>
+    request<ApplyChangesResponse>('/api/tables/apply', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  createTable: (payload: {
+    schema: string
+    table_name: string
+    columns: NewColumnSpec[]
+    comment?: string
+    preview_only?: boolean
+  }) =>
+    request<{ ok: boolean; sql: string; message?: string }>('/api/tables', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  addColumn: (schema: string, table: string, column: NewColumnSpec) =>
+    request<{ ok: boolean; sql: string; message: string }>('/api/tables/columns/add', {
+      method: 'POST',
+      body: JSON.stringify({ schema, table, column }),
+    }),
+  dropColumn: (schema: string, table: string, column_name: string, cascade = false) =>
+    request<{ ok: boolean; sql: string; message: string }>('/api/tables/columns/drop', {
+      method: 'POST',
+      body: JSON.stringify({ schema, table, column_name, cascade }),
+    }),
+  dropTable: (schema: string, table: string, cascade = false) =>
+    request<{ ok: boolean; sql: string; message: string }>('/api/tables/drop', {
+      method: 'POST',
+      body: JSON.stringify({ schema, table, cascade }),
+    }),
+  truncateTable: (schema: string, table: string, restart_identity = true, cascade = false) =>
+    request<{ ok: boolean; sql: string; message: string }>('/api/tables/truncate', {
+      method: 'POST',
+      body: JSON.stringify({ schema, table, restart_identity, cascade }),
+    }),
+  renameTable: (schema: string, table: string, new_name: string) =>
+    request<{ ok: boolean; sql: string; message: string }>('/api/tables/rename', {
+      method: 'POST',
+      body: JSON.stringify({ schema, table, new_name }),
+    }),
+
+  executeSql: (sql: string, max_rows = 1000) =>
+    request<SqlExecuteResponse>('/api/sql/execute', {
+      method: 'POST',
+      body: JSON.stringify({ sql, max_rows }),
+    }),
+  listHistory: () => request<QueryHistoryItem[]>('/api/history'),
+  clearHistory: () => request<{ ok: boolean }>('/api/history', { method: 'DELETE' }),
+
+  exportTable: (payload: {
+    schema: string
+    table: string
+    format: 'csv' | 'json' | 'sql'
+    filters: FilterRule[]
+    limit?: number
+  }) =>
+    request<ExportResponse>('/api/export', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  importRows: (payload: {
+    schema: string
+    table: string
+    format: 'csv' | 'json'
+    content: string
+  }) =>
+    request<ApplyChangesResponse>('/api/import', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  getSettings: () => request<AppSettings>('/api/settings'),
+  saveSettings: (settings: AppSettings) =>
+    request<AppSettings>('/api/settings', {
+      method: 'PUT',
+      body: JSON.stringify(settings),
+    }),
+}
+
+export function downloadTextFile(filename: string, content: string, mimeType: string) {
+  const blob = new Blob([content], { type: mimeType })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
+}

@@ -151,6 +151,9 @@ export const sql: LocaleModule = {
     'sql.side.guide.autoId': 'Otomatik ID:',
     'sql.side.guide.now': 'Şu An:',
     'sql.side.guide.nullAlt': 'NULL Alternatif:',
+    'sql.side.showPanel': 'Sağ paneli aç',
+    'sql.side.hidePanel': 'Sağ paneli gizle',
+    'sql.side.resizeHint': 'Genişliği ayarlamak için sürükleyin (çift tık: sıfırla)',
   },
   en: {
     'sql.title': 'SQL Editor',
@@ -302,5 +305,8 @@ export const sql: LocaleModule = {
     'sql.side.guide.autoId': 'Auto ID:',
     'sql.side.guide.now': 'Now:',
     'sql.side.guide.nullAlt': 'NULL fallback:',
+    'sql.side.showPanel': 'Show side panel',
+    'sql.side.hidePanel': 'Hide side panel',
+    'sql.side.resizeHint': 'Drag to resize panel (double-click to reset)',
   },
 }

@@ -489,7 +489,7 @@ export default function App() {
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <h1 className="text-base font-bold leading-none tracking-tight">Filli</h1>
-                <span className="text-[10px] text-muted-foreground font-mono-code">v1.0.6</span>
+                <span className="text-[10px] text-muted-foreground font-mono-code">v1.0.7</span>
               </div>
               <p className="text-[10px] text-muted-foreground mt-0.5 truncate">{t('app.subtitle')}</p>
             </div>

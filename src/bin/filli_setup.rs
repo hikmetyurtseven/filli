@@ -20,7 +20,7 @@ use tokio::sync::Mutex;
 #[cfg(target_os = "windows")]
 const CREATE_NO_WINDOW: u32 = 0x08000000;
 
-const APP_VERSION: &str = "1.0.6";
+const APP_VERSION: &str = "1.0.7";
 const EMBEDDED_FILLI_EXE: &[u8] = include_bytes!("../../target/release/filli.exe");
 const EMBEDDED_LICENSE: &[u8] = include_bytes!("../../LICENSE");
 const EMBEDDED_README: &[u8] = include_bytes!("../../README.md");
@@ -520,7 +520,7 @@ const WIZARD_HTML: &str = r##"<!doctype html>
   <div class="header">
     <div class="logo">F</div>
     <div class="hdr-text">
-      <h1 class="title" id="tTitle">Filli v1.0.6 Kurulum Sihirbazı</h1>
+      <h1 class="title" id="tTitle">Filli v1.0.7 Kurulum Sihirbazı</h1>
       <p class="sub" id="tSub">Evrensel SQL Yöneticisi (PostgreSQL, MySQL, MariaDB, SQLite, MSSQL, ClickHouse, CockroachDB)</p>
     </div>
     <div class="lang-switch">
@@ -563,7 +563,7 @@ const WIZARD_HTML: &str = r##"<!doctype html>
   const I18N = {
     tr: {
       docTitle: 'Filli Kurulum Sihirbazı',
-      title: 'Filli v1.0.6 Kurulum Sihirbazı',
+      title: 'Filli v1.0.7 Kurulum Sihirbazı',
       sub: 'Evrensel SQL Yöneticisi (PostgreSQL, MySQL, MariaDB, SQLite, MSSQL, ClickHouse, CockroachDB)',
       langNote: 'Kurulum dili: Türkçe — Filli de otomatik olarak Türkçe kurulacaktır.',
       dirLbl: 'Kurulum Klasörü (fili_data bu klasörde oluşturulur)',
@@ -579,7 +579,7 @@ const WIZARD_HTML: &str = r##"<!doctype html>
     },
     en: {
       docTitle: 'Filli Setup Wizard',
-      title: 'Filli v1.0.6 Setup Wizard',
+      title: 'Filli v1.0.7 Setup Wizard',
       sub: 'Universal SQL Manager (PostgreSQL, MySQL, MariaDB, SQLite, MSSQL, ClickHouse, CockroachDB)',
       langNote: 'Installer language: English — Filli will also be installed and launched in English.',
       dirLbl: 'Installation Folder (fili_data is created inside this folder)',

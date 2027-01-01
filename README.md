@@ -13,7 +13,7 @@
 </p>
 
 <p>
-  <a href="https://github.com/hikmetyurtseven/filli/releases/latest"><img src="https://img.shields.io/badge/s%C3%BCr%C3%BCm-v1.0.6-2563eb?style=flat-square" alt="v1.0.6" /></a>
+  <a href="https://github.com/hikmetyurtseven/filli/releases/latest"><img src="https://img.shields.io/badge/s%C3%BCr%C3%BCm-v1.0.7-2563eb?style=flat-square" alt="v1.0.7" /></a>
   <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Backend-Rust%20(Tokio%20%2B%20Axum)-orange?style=flat-square&logo=rust" alt="Rust" /></a>
   <a href="https://github.com/MarkShawn2020/gemiui"><img src="https://img.shields.io/badge/UI-React%20%2B%20gemiui-3b82f6?style=flat-square&logo=react" alt="React + gemiui" /></a>
   <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Linux-64748b?style=flat-square" alt="Windows & Linux" />
@@ -90,25 +90,25 @@ En son hazır sürümleri **[GitHub Releases](https://github.com/hikmetyurtseven
 
 ### 🪟 Windows (`windows-release/`)
 1. **Kurulumlu Sürüm (Önerilen — Çift Dilli Sihirbaz):**
-   - [`windows-release/Filli-Setup-1.0.6-x86_64.exe`](windows-release/Filli-Setup-1.0.6-x86_64.exe) dosyasını çalıştırın.
+   - [`windows-release/Filli-Setup-1.0.7-x86_64.exe`](windows-release/Filli-Setup-1.0.7-x86_64.exe) dosyasını çalıştırın.
    - Sağ üstten **🇹🇷 TR** veya **🇬🇧 EN** seçin; kurulum sihirbazı bağımlılıkları (VC++ Runtime, Edge WebView2, OpenSSH) doğrular, `fili_data` klasörünü ve kısayolları oluşturup Filli'yi seçtiğiniz dilde başlatır.
 2. **Kurulumsuz (Portable) Sürüm:**
-   - [`windows-release/filli-windows-portable-v1.0.6-x86_64.zip`](windows-release/filli-windows-portable-v1.0.6-x86_64.zip) arşivini çıkarın.
+   - [`windows-release/filli-windows-portable-v1.0.7-x86_64.zip`](windows-release/filli-windows-portable-v1.0.7-x86_64.zip) arşivini çıkarın.
    - İlk kullanımda bağımlılıkları yüklemek için `bagimliliklari_yukle.cmd` dosyasını çalıştırın, ardından `filli.exe`'yi açın.
 
 ### 🐧 Linux (`linux-release/`)
 1. **Debian / Ubuntu (`.deb`):**
    ```bash
-   sudo apt install ./linux-release/filli_1.0.6_amd64.deb
+   sudo apt install ./linux-release/filli_1.0.7_amd64.deb
    ```
 2. **Evrensel Linux Kurucusu (Tüm Dağıtımlar — TR / EN):**
    ```bash
-   chmod +x linux-release/Filli-Installer-1.0.6-x86_64.sh
-   sudo ./linux-release/Filli-Installer-1.0.6-x86_64.sh --lang tr   # veya --lang en
+   chmod +x linux-release/Filli-Installer-1.0.7-x86_64.sh
+   sudo ./linux-release/Filli-Installer-1.0.7-x86_64.sh --lang tr   # veya --lang en
    ```
 3. **Kurulumsuz (Portable):**
    ```bash
-   tar -xzf linux-release/filli-linux-portable-v1.0.6-x86_64.tar.gz
+   tar -xzf linux-release/filli-linux-portable-v1.0.7-x86_64.tar.gz
    ./bagimliliklari_yukle.sh
    ./filli
    ```

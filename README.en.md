@@ -13,7 +13,7 @@
 </p>
 
 <p>
-  <a href="https://github.com/hikmetyurtseven/filli/releases/latest"><img src="https://img.shields.io/badge/release-v1.0.6-2563eb?style=flat-square" alt="v1.0.6" /></a>
+  <a href="https://github.com/hikmetyurtseven/filli/releases/latest"><img src="https://img.shields.io/badge/release-v1.0.7-2563eb?style=flat-square" alt="v1.0.7" /></a>
   <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Backend-Rust%20(Tokio%20%2B%20Axum)-orange?style=flat-square&logo=rust" alt="Rust" /></a>
   <a href="https://github.com/MarkShawn2020/gemiui"><img src="https://img.shields.io/badge/UI-React%20%2B%20gemiui-3b82f6?style=flat-square&logo=react" alt="React + gemiui" /></a>
   <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Linux-64748b?style=flat-square" alt="Windows & Linux" />
@@ -90,25 +90,25 @@ Grab the latest pre-built binaries from **[GitHub Releases](https://github.com/h
 
 ### 🪟 Windows (`windows-release/`)
 1. **Installer Wizard (Recommended — Bilingual TR / EN):**
-   - Run [`windows-release/Filli-Setup-1.0.6-x86_64.exe`](windows-release/Filli-Setup-1.0.6-x86_64.exe).
+   - Run [`windows-release/Filli-Setup-1.0.7-x86_64.exe`](windows-release/Filli-Setup-1.0.7-x86_64.exe).
    - Click **🇬🇧 EN** or **🇹🇷 TR** in the top-right header; the wizard installs/verifies runtime dependencies (VC++ Runtime, Edge WebView2, OpenSSH), creates shortcuts, and launches Filli directly in your chosen language.
 2. **Portable Edition:**
-   - Extract [`windows-release/filli-windows-portable-v1.0.6-x86_64.zip`](windows-release/filli-windows-portable-v1.0.6-x86_64.zip).
+   - Extract [`windows-release/filli-windows-portable-v1.0.7-x86_64.zip`](windows-release/filli-windows-portable-v1.0.7-x86_64.zip).
    - Run `bagimliliklari_yukle.cmd` once if dependencies are needed, then launch `filli.exe`.
 
 ### 🐧 Linux (`linux-release/`)
 1. **Debian / Ubuntu (`.deb`):**
    ```bash
-   sudo apt install ./linux-release/filli_1.0.6_amd64.deb
+   sudo apt install ./linux-release/filli_1.0.7_amd64.deb
    ```
 2. **Universal Linux Installer (All Distros — EN / TR):**
    ```bash
-   chmod +x linux-release/Filli-Installer-1.0.6-x86_64.sh
-   sudo ./linux-release/Filli-Installer-1.0.6-x86_64.sh --lang en   # or --lang tr
+   chmod +x linux-release/Filli-Installer-1.0.7-x86_64.sh
+   sudo ./linux-release/Filli-Installer-1.0.7-x86_64.sh --lang en   # or --lang tr
    ```
 3. **Portable Edition:**
    ```bash
-   tar -xzf linux-release/filli-linux-portable-v1.0.6-x86_64.tar.gz
+   tar -xzf linux-release/filli-linux-portable-v1.0.7-x86_64.tar.gz
    ./bagimliliklari_yukle.sh
    ./filli
    ```

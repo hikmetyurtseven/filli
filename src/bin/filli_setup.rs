@@ -153,7 +153,7 @@ fn run_install_blocking(opts: SetupOptions, state: Arc<Mutex<SetupProgress>>) {
         }
     }
 
-    push(68, "Filli v1.0.1 dosyaları kopyalanıyor...", "filli.exe, LICENSE, README.md çıkartılıyor...");
+    push(68, "Filli v1.0.2 dosyaları kopyalanıyor...", "filli.exe, LICENSE, README.md çıkartılıyor...");
     let exe_path = target.join("filli.exe");
     if let Err(e) = fs::write(&exe_path, EMBEDDED_FILLI_EXE) {
         if let Ok(mut g) = state.blocking_lock_safe() {
@@ -198,7 +198,7 @@ fn run_install_blocking(opts: SetupOptions, state: Arc<Mutex<SetupProgress>>) {
         $RegPath = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Filli'
         New-Item -Path $RegPath -Force | Out-Null
         Set-ItemProperty -Path $RegPath -Name 'DisplayName' -Value 'Filli SQL Manager'
-        Set-ItemProperty -Path $RegPath -Name 'DisplayVersion' -Value '1.0.1'
+        Set-ItemProperty -Path $RegPath -Name 'DisplayVersion' -Value '1.0.2'
         Set-ItemProperty -Path $RegPath -Name 'Publisher' -Value 'Hikmet Yurtseven'
         Set-ItemProperty -Path $RegPath -Name 'DisplayIcon' -Value '{exe}'
         Set-ItemProperty -Path $RegPath -Name 'InstallLocation' -Value '{dir}'
@@ -226,7 +226,7 @@ fn run_install_blocking(opts: SetupOptions, state: Arc<Mutex<SetupProgress>>) {
         g.running = false;
         g.done = true;
         g.progress = 100;
-        g.step = "Filli v1.0.1 başarıyla kuruldu!".to_string();
+        g.step = "Filli v1.0.2 başarıyla kuruldu!".to_string();
         g.installed_exe = Some(exe_path.to_string_lossy().to_string());
         g.logs.push("✓ Kurulum başarıyla tamamlandı!".to_string());
     }
@@ -246,7 +246,7 @@ const WIZARD_HTML: &str = r#"<!doctype html>
 <html lang="tr">
 <head>
 <meta charset="utf-8"/>
-<title>Filli v1.0.1 Kurulum Sihirbazı</title>
+<title>Filli v1.0.2 Kurulum Sihirbazı</title>
 <style>
   * { box-sizing: border-box; font-family: "Segoe UI", system-ui, sans-serif; }
   body { margin: 0; background: #0b1120; color: #f1f5f9; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
@@ -273,7 +273,7 @@ const WIZARD_HTML: &str = r#"<!doctype html>
   <div class="header">
     <div class="logo">F</div>
     <div>
-      <h1 class="title">Filli v1.0.1 Kurulum Sihirbazı</h1>
+      <h1 class="title">Filli v1.0.2 Kurulum Sihirbazı</h1>
       <p class="sub">Evrensel SQL Yöneticisi (PostgreSQL, MySQL, MariaDB, SQLite, MSSQL, ClickHouse, CockroachDB)</p>
     </div>
   </div>

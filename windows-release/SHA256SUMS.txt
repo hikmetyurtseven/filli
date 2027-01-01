@@ -1,3 +1,3 @@
-8f36eb4322be85bceea99a6e3f9764eafddc081590d1d3181d521ab0a376ce7c  filli.exe
-4f27adf961b0fdeb7c53a4633066c1db16d28ae0d7bed7e5cd0c98f35fc6cb05  Filli-Setup-1.0.6-x86_64.exe
-cd521bb2e755fe0ff4f8b84c7bed5c8891b28966fe3c305c6a4a2aa9a739d5f5  filli-windows-portable-v1.0.6-x86_64.zip
+ea40bae49a107fe3f44e9088f87278fd25830b8e881ce15f729b746d97f327ed  filli.exe
+55bd0b8183408623b14981c39fa9c3931122d414635fe0fbcad435deb30f84db  Filli-Setup-1.0.7-x86_64.exe
+c15745593e5f1cd120c203936175b9e58ce229fdbbde5ff03fa77d9cdecde8bc  filli-windows-portable-v1.0.7-x86_64.zip

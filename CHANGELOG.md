@@ -1,5 +1,12 @@
 # Değişiklik Günlüğü (Changelog)
 
+## [1.0.7] - 2027-01-02
+
+### Düzeltildi / İyileştirildi
+- **Koyu & Liquid Glass Açılır Liste (`<select>`) Düzeltmesi:** Tüm koyu temalar ve Liquid Glass temalarında yazı tipi, tema ve ayar açılır listelerinin beyaz arka plan üzerine görünmez beyaz metinle açılması sorunu `color-scheme: dark` ve opak tema renkli `<option>` stilleriyle tamamen giderildi.
+- **SQL Editörü Sağ Paneli Yeniden Boyutlandırılabilir & Gizlenebilir Oldu:** "Şema & Yardım" ve "Geçmiş" yan panelindeki yatay taşma ve kırpılma tamamen giderildi; sol kenardan sürükleyerek yeniden boyutlandırma (`220px–560px`, çift tıkla sıfırlama) ve tek tıkla gizle/aç düğmesi eklendi (genişlik ve açık/kapalı durumu kaydedilir).
+- **SQL Otomatik Tamamlama İmleç Takibi:** Yazı öneri (IntelliSense) penceresi artık sabit ortada kalmak yerine aktif satır ve imleç konumunu piksel hassasiyetinde takip eder; ekran kenarlarında veya alt satırlarda akıllıca hizalanır.
+
 ## [1.0.6] - 2027-01-01
 
 ### Eklendi / İyileştirildi

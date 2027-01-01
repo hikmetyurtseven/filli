@@ -20,6 +20,8 @@ import {
   Hash,
   KeyRound,
   Loader2,
+  PanelRightClose,
+  PanelRightOpen,
   Play,
   Redo2,
   Save,
@@ -83,6 +85,64 @@ interface Props {
 }
 
 const MAX_HIGHLIGHT_CHARS = 60000
+const MIN_SIDE_WIDTH = 220
+const MAX_SIDE_WIDTH = 560
+const DEFAULT_SIDE_WIDTH = 300
+
+/**
+ * Measures the exact viewport (x, y, lineHeight) of `caretIndex` inside a `<textarea>`
+ * so the autocomplete popup follows the active line and column pixel-for-pixel across
+ * any font family, font size, tab width, and horizontal/vertical scroll offset.
+ */
+function measureCaretViewport(
+  textarea: HTMLTextAreaElement,
+  text: string,
+  caretIndex: number,
+): { x: number; y: number; lineHeight: number } {
+  const style = window.getComputedStyle(textarea)
+  const rect = textarea.getBoundingClientRect()
+  const mirror = document.createElement('div')
+  const props: (keyof CSSStyleDeclaration)[] = [
+    'boxSizing',
+    'fontFamily',
+    'fontSize',
+    'fontWeight',
+    'fontStyle',
+    'letterSpacing',
+    'lineHeight',
+    'paddingTop',
+    'paddingRight',
+    'paddingBottom',
+    'paddingLeft',
+    'borderTopWidth',
+    'borderLeftWidth',
+    'tabSize',
+  ]
+  mirror.style.position = 'fixed'
+  mirror.style.visibility = 'hidden'
+  mirror.style.pointerEvents = 'none'
+  mirror.style.top = '-9999px'
+  mirror.style.left = '-9999px'
+  mirror.style.whiteSpace = 'pre'
+  mirror.style.overflow = 'hidden'
+  for (const p of props) {
+    const v = style[p]
+    if (typeof v === 'string') {
+      ;(mirror.style as unknown as Record<string, string>)[p as string] = v
+    }
+  }
+  const before = text.slice(0, Math.max(0, Math.min(caretIndex, text.length)))
+  mirror.textContent = before
+  const marker = document.createElement('span')
+  marker.textContent = '\u200b'
+  mirror.appendChild(marker)
+  document.body.appendChild(mirror)
+  const lineHeight = parseFloat(style.lineHeight) || 20
+  const x = rect.left + marker.offsetLeft - textarea.scrollLeft
+  const y = rect.top + marker.offsetTop - textarea.scrollTop
+  document.body.removeChild(mirror)
+  return { x, y, lineHeight }
+}
 
 function getTemplatesForEngine(engine: SqlEngine, en: boolean, t: (k: string) => string) {
   const notes = en ? 'notes' : 'notlar'
@@ -196,10 +256,30 @@ export default function SqlPanel({
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const gutterRef = useRef<HTMLDivElement | null>(null)
   const preRef = useRef<HTMLPreElement | null>(null)
+  const completionListRef = useRef<HTMLDivElement | null>(null)
 
   const [running, setRunning] = useState(false)
   const [result, setResult] = useState<SqlExecuteResponse | null>(null)
-  const [sideTab, setSideTab] = useState<'none' | 'assistant' | 'history'>('assistant')
+  const [sideTab, setSideTab] = useState<'none' | 'assistant' | 'history'>(() => {
+    try {
+      const saved = localStorage.getItem('filli_sql_side_tab')
+      if (saved === 'none' || saved === 'assistant' || saved === 'history') return saved
+    } catch {
+      // ignore
+    }
+    return 'assistant'
+  })
+  const [lastOpenSideTab, setLastOpenSideTab] = useState<'assistant' | 'history'>('assistant')
+  const [sideWidth, setSideWidth] = useState<number>(() => {
+    try {
+      const raw = Number(localStorage.getItem('filli_sql_side_width'))
+      if (Number.isFinite(raw) && raw >= MIN_SIDE_WIDTH && raw <= MAX_SIDE_WIDTH) return raw
+    } catch {
+      // ignore
+    }
+    return DEFAULT_SIDE_WIDTH
+  })
+  const [resizingSide, setResizingSide] = useState(false)
   const [showDiagnostics, setShowDiagnostics] = useState(true)
 
   const [cursorPos, setCursorPos] = useState(0)
@@ -214,6 +294,74 @@ export default function SqlPanel({
   const [completionRange, setCompletionRange] = useState<{ start: number; end: number }>({ start: 0, end: 0 })
   const [completionIdx, setCompletionIdx] = useState(0)
   const [completionOpen, setCompletionOpen] = useState(false)
+  const [completionPos, setCompletionPos] = useState<{ left: number; top: number }>({ left: 100, top: 140 })
+
+  const selectSideTab = useCallback((next: 'none' | 'assistant' | 'history') => {
+    setSideTab(next)
+    if (next !== 'none') setLastOpenSideTab(next)
+    try {
+      localStorage.setItem('filli_sql_side_tab', next)
+    } catch {
+      // ignore
+    }
+  }, [])
+
+  const startResizeSide = (e: React.MouseEvent) => {
+    e.preventDefault()
+    const startX = e.clientX
+    const startW = sideWidth
+    setResizingSide(true)
+    const prevCursor = document.body.style.cursor
+    const prevSelect = document.body.style.userSelect
+    document.body.style.cursor = 'col-resize'
+    document.body.style.userSelect = 'none'
+
+    const onMove = (ev: MouseEvent) => {
+      const delta = startX - ev.clientX
+      const maxAllowed = Math.min(MAX_SIDE_WIDTH, Math.max(MIN_SIDE_WIDTH, window.innerWidth - 360))
+      const next = Math.max(MIN_SIDE_WIDTH, Math.min(maxAllowed, startW + delta))
+      setSideWidth(next)
+    }
+    const onUp = (ev: MouseEvent) => {
+      const delta = startX - ev.clientX
+      const maxAllowed = Math.min(MAX_SIDE_WIDTH, Math.max(MIN_SIDE_WIDTH, window.innerWidth - 360))
+      const finalW = Math.max(MIN_SIDE_WIDTH, Math.min(maxAllowed, startW + delta))
+      setSideWidth(finalW)
+      try {
+        localStorage.setItem('filli_sql_side_width', String(Math.round(finalW)))
+      } catch {
+        // ignore
+      }
+      setResizingSide(false)
+      document.body.style.cursor = prevCursor
+      document.body.style.userSelect = prevSelect
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseup', onUp)
+    }
+    window.addEventListener('mousemove', onMove)
+    window.addEventListener('mouseup', onUp)
+  }
+
+  const positionCompletionAt = useCallback((text: string, pos: number) => {
+    const ta = textareaRef.current
+    if (!ta) return
+    const { x, y, lineHeight } = measureCaretViewport(ta, text, pos)
+    const popupW = Math.min(390, window.innerWidth - 24)
+    const popupH = 264
+    const left = Math.max(12, Math.min(x, window.innerWidth - popupW - 12))
+    const belowTop = y + lineHeight + 5
+    const top =
+      belowTop + popupH <= window.innerHeight - 12
+        ? belowTop
+        : Math.max(12, y - popupH - 5)
+    setCompletionPos({ left, top })
+  }, [])
+
+  useEffect(() => {
+    if (!completionOpen) return
+    const activeBtn = completionListRef.current?.children[completionIdx] as HTMLElement | undefined
+    activeBtn?.scrollIntoView({ block: 'nearest' })
+  }, [completionIdx, completionOpen])
 
   useEffect(() => {
     setColumnsByTable({})
@@ -300,12 +448,13 @@ export default function SqlPanel({
         setCompletions(res.items)
         setCompletionRange({ start: res.replaceStart, end: res.replaceEnd })
         setCompletionIdx(0)
+        positionCompletionAt(nextSql, nextCursor)
         setCompletionOpen(true)
       } else {
         setCompletionOpen(false)
       }
     },
-    [session.engine, schemaCtx, lang],
+    [session.engine, schemaCtx, lang, positionCompletionAt],
   )
 
   /** Replaces a text range through the native edit stack so Ctrl+Z / Ctrl+Y keep working. */
@@ -816,9 +965,9 @@ export default function SqlPanel({
   const meta = getEngineMeta(session.engine)
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col overflow-hidden">
       {/* Top Toolbar */}
-      <div className="flex h-14 items-center px-4 border-b shrink-0 gap-2 flex-wrap">
+      <div className="flex min-h-[3.5rem] items-center px-4 py-1.5 border-b shrink-0 gap-2 flex-wrap">
         <Terminal className="h-5 w-5 text-primary shrink-0" />
         <h2 className="font-semibold">{t('sql.title')}</h2>
         <Badge variant="outline" style={{ borderColor: meta.badgeColor }}>
@@ -872,7 +1021,7 @@ export default function SqlPanel({
             variant={sideTab === 'assistant' ? 'secondary' : 'outline'}
             size="sm"
             className="h-8 text-xs"
-            onClick={() => setSideTab(sideTab === 'assistant' ? 'none' : 'assistant')}
+            onClick={() => selectSideTab(sideTab === 'assistant' ? 'none' : 'assistant')}
             title={t('sql.assistantHint')}
           >
             <BookOpen className="h-3.5 w-3.5 mr-1.5" />
@@ -883,10 +1032,24 @@ export default function SqlPanel({
             variant={sideTab === 'history' ? 'secondary' : 'outline'}
             size="sm"
             className="h-8 text-xs"
-            onClick={() => setSideTab(sideTab === 'history' ? 'none' : 'history')}
+            onClick={() => selectSideTab(sideTab === 'history' ? 'none' : 'history')}
           >
             <Clock className="h-3.5 w-3.5 mr-1.5" />
             {t('sql.history.title', { count: history.length })}
+          </Button>
+
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8"
+            onClick={() => selectSideTab(sideTab === 'none' ? lastOpenSideTab : 'none')}
+            title={sideTab === 'none' ? t('sql.side.showPanel') : t('sql.side.hidePanel')}
+          >
+            {sideTab === 'none' ? (
+              <PanelRightOpen className="h-4 w-4" />
+            ) : (
+              <PanelRightClose className="h-4 w-4" />
+            )}
           </Button>
 
           <Button size="sm" className="h-8" onClick={() => handleRun()} disabled={running}>
@@ -1018,10 +1181,17 @@ export default function SqlPanel({
                       preRef.current.scrollTop = el.scrollTop
                       preRef.current.scrollLeft = el.scrollLeft
                     }
+                    if (completionOpen) {
+                      positionCompletionAt(el.value, el.selectionStart)
+                    }
                   }}
                   onSelect={(e) => {
-                    setCursorPos(e.currentTarget.selectionStart)
-                    setHasSelection(e.currentTarget.selectionStart !== e.currentTarget.selectionEnd)
+                    const pos = e.currentTarget.selectionStart
+                    setCursorPos(pos)
+                    setHasSelection(pos !== e.currentTarget.selectionEnd)
+                    if (completionOpen) {
+                      positionCompletionAt(e.currentTarget.value, pos)
+                    }
                   }}
                   onContextMenu={openEditorContextMenu}
                   onBlur={() => {
@@ -1099,14 +1269,15 @@ export default function SqlPanel({
 
               {completionOpen && completions.length > 0 && (
                 <div
-                  className="absolute left-14 top-10 z-30 w-[400px] max-w-[85%] rounded-xl border bg-popover text-popover-foreground shadow-xl overflow-hidden"
+                  style={{ left: completionPos.left, top: completionPos.top }}
+                  className="fixed z-[90] w-[390px] max-w-[calc(100vw-24px)] rounded-xl border bg-popover text-popover-foreground shadow-2xl overflow-hidden"
                   onMouseDown={(e) => e.preventDefault()}
                 >
                   <div className="flex items-center justify-between px-2.5 py-1.5 border-b bg-muted/40 text-[10px] text-muted-foreground">
                     <span>{t('sql.completionTitle', { engine: meta.shortLabel })}</span>
                     <span>{t('sql.completionKeys')}</span>
                   </div>
-                  <div className="max-h-56 overflow-y-auto py-1">
+                  <div ref={completionListRef} className="max-h-56 overflow-y-auto py-1">
                     {completions.map((item, idx) => {
                       const active = idx === completionIdx
                       const km = KIND_KEYS[item.kind]
@@ -1360,209 +1531,267 @@ export default function SqlPanel({
           </div>
         </div>
 
-        {/* Right side panel */}
+        {/* Right side panel (collapsible + draggable resize handle + overflow-free) */}
         {sideTab !== 'none' && (
-          <div className="w-80 border-l bg-muted/10 flex flex-col shrink-0">
-            <div className="flex items-center border-b px-2 py-1.5 gap-1">
-              <Button variant={sideTab === 'assistant' ? 'secondary' : 'ghost'} size="sm" className="h-7 text-xs flex-1" onClick={() => setSideTab('assistant')}>
-                <BookOpen className="h-3.5 w-3.5 mr-1.5" />
-                {t('sql.side.schemaHelp')}
-              </Button>
-              <Button variant={sideTab === 'history' ? 'secondary' : 'ghost'} size="sm" className="h-7 text-xs flex-1" onClick={() => setSideTab('history')}>
-                <Clock className="h-3.5 w-3.5 mr-1.5" />
-                {t('sql.history.title', { count: history.length })}
-              </Button>
+          <>
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              onMouseDown={startResizeSide}
+              onDoubleClick={() => {
+                setSideWidth(DEFAULT_SIDE_WIDTH)
+                try {
+                  localStorage.setItem('filli_sql_side_width', String(DEFAULT_SIDE_WIDTH))
+                } catch {
+                  // ignore
+                }
+              }}
+              title={t('sql.side.resizeHint')}
+              className={`w-1.5 shrink-0 cursor-col-resize border-l transition-colors relative group ${
+                resizingSide ? 'bg-primary/50' : 'bg-transparent hover:bg-primary/35'
+              }`}
+            >
+              <span className="absolute inset-y-0 left-1/2 -translate-x-1/2 w-[2px] bg-transparent group-hover:bg-primary/60" />
             </div>
+            <div
+              style={{ width: sideWidth }}
+              className="bg-muted/10 flex flex-col shrink-0 min-w-0 max-w-full overflow-hidden"
+            >
+              <div className="flex items-center border-b px-2 py-1.5 gap-1 shrink-0 min-w-0">
+                <Button
+                  variant={sideTab === 'assistant' ? 'secondary' : 'ghost'}
+                  size="sm"
+                  className="h-7 text-xs flex-1 min-w-0 px-2"
+                  onClick={() => selectSideTab('assistant')}
+                >
+                  <BookOpen className="h-3.5 w-3.5 mr-1 shrink-0" />
+                  <span className="truncate">{t('sql.side.schemaHelp')}</span>
+                </Button>
+                <Button
+                  variant={sideTab === 'history' ? 'secondary' : 'ghost'}
+                  size="sm"
+                  className="h-7 text-xs flex-1 min-w-0 px-2"
+                  onClick={() => selectSideTab('history')}
+                >
+                  <Clock className="h-3.5 w-3.5 mr-1 shrink-0" />
+                  <span className="truncate">{t('sql.history.title', { count: history.length })}</span>
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7 shrink-0"
+                  onClick={() => selectSideTab('none')}
+                  title={t('sql.side.hidePanel')}
+                >
+                  <PanelRightClose className="h-3.5 w-3.5" />
+                </Button>
+              </div>
 
-            {sideTab === 'assistant' ? (
-              <ScrollArea className="flex-1">
-                <div className="p-2.5 space-y-3">
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-semibold text-muted-foreground flex items-center gap-1">
-                        <Table2 className="h-3.5 w-3.5" />
-                        {t('sql.side.tablesColumns', { count: tables.length })}
-                      </span>
-                      <span className="text-[10px] text-muted-foreground">{t('sql.side.clickToInsert')}</span>
-                    </div>
-                    <div className="relative">
-                      <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2 top-2" />
-                      <Input value={schemaSearch} onChange={(e) => setSchemaSearch(e.target.value)} placeholder={t('sql.side.searchTable')} className="h-7 pl-7 text-xs" />
-                    </div>
-                    {filteredTables.length === 0 ? (
-                      <p className="text-[11px] text-muted-foreground text-center py-2">{t('sql.side.noMatch')}</p>
-                    ) : (
-                      <div className="space-y-1 max-h-64 overflow-y-auto pr-0.5">
-                        {filteredTables.slice(0, 40).map((tbl) => {
-                          const tKey = `${tbl.schema}.${tbl.name}`
-                          const expanded = !!expandedTables[tKey]
-                          const cols = columnsByTable[tKey] || []
-                          const isLoading = !!loadingTables[tKey]
-                          return (
-                            <div key={tKey} className="rounded-md border bg-card/80 overflow-hidden" onContextMenu={(e) => openTableContextMenu(e, tbl)}>
-                              <div className="flex items-center gap-1 px-1.5 py-1 hover:bg-accent/50">
-                                <button
-                                  type="button"
-                                  className="p-0.5 text-muted-foreground hover:text-foreground"
-                                  onClick={() => {
-                                    const next = !expanded
-                                    setExpandedTables((prev) => ({ ...prev, [tKey]: next }))
-                                    if (next && !columnsByTable[tKey]) fetchColumnsForTable(tbl)
-                                  }}
-                                  title={t('sql.side.showColumns')}
-                                >
-                                  {expanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-                                </button>
-                                <button
-                                  type="button"
-                                  className="flex-1 text-left font-mono-code text-[11px] font-medium truncate hover:text-primary"
-                                  onClick={() => insertAtCursor(qualifyTableForEngine(session.engine, tbl))}
-                                  title={t('sql.side.insertTableName')}
-                                >
-                                  {tbl.name}
-                                </button>
-                                <div className="flex items-center gap-0.5 shrink-0">
-                                  {(['select', 'insert', 'update'] as const).map((kind) => (
-                                    <button
-                                      key={kind}
-                                      type="button"
-                                      onClick={async () => {
-                                        let loadedCols = columnsByTable[tKey]
-                                        if (!loadedCols) {
-                                          try {
-                                            const st = await api.getTableStructure(tbl.schema, tbl.name)
-                                            loadedCols = st.columns
-                                            setColumnsByTable((prev) => ({ ...prev, [tKey]: st.columns, [tbl.name]: st.columns }))
-                                          } catch {
-                                            loadedCols = []
-                                          }
-                                        }
-                                        onSqlChange(buildTableSnippet(session.engine, tbl, loadedCols || [], kind, lang), true)
-                                      }}
-                                      className="text-[9px] font-mono-code px-1 py-0.5 rounded bg-muted hover:bg-primary hover:text-primary-foreground uppercase"
-                                      title={t('sql.side.buildQuery', { table: tbl.name, kind: kind.toUpperCase() })}
-                                    >
-                                      {kind.slice(0, 3)}
-                                    </button>
-                                  ))}
-                                </div>
-                              </div>
-                              {expanded && (
-                                <div className="border-t bg-muted/20 px-2 py-1 space-y-0.5">
-                                  {isLoading ? (
-                                    <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground py-1">
-                                      <Loader2 className="h-3 w-3 animate-spin" />
-                                      {t('sql.side.loadingColumns')}
-                                    </div>
-                                  ) : cols.length === 0 ? (
-                                    <p className="text-[10px] text-muted-foreground py-0.5">{t('sql.side.noColumnInfo')}</p>
-                                  ) : (
-                                    cols.map((c) => (
+              {sideTab === 'assistant' ? (
+                <div className="flex-1 overflow-y-auto overflow-x-hidden min-w-0">
+                  <div className="p-2.5 space-y-3 min-w-0">
+                    <div className="space-y-2 min-w-0">
+                      <div className="flex items-center justify-between gap-2 min-w-0">
+                        <span className="text-[11px] font-semibold text-muted-foreground flex items-center gap-1 min-w-0 truncate">
+                          <Table2 className="h-3.5 w-3.5 shrink-0" />
+                          <span className="truncate">{t('sql.side.tablesColumns', { count: tables.length })}</span>
+                        </span>
+                        <span className="text-[10px] text-muted-foreground shrink-0">{t('sql.side.clickToInsert')}</span>
+                      </div>
+                      <div className="relative">
+                        <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2 top-2" />
+                        <Input
+                          value={schemaSearch}
+                          onChange={(e) => setSchemaSearch(e.target.value)}
+                          placeholder={t('sql.side.searchTable')}
+                          className="h-7 pl-7 text-xs w-full"
+                        />
+                      </div>
+                      {filteredTables.length === 0 ? (
+                        <p className="text-[11px] text-muted-foreground text-center py-2">{t('sql.side.noMatch')}</p>
+                      ) : (
+                        <div className="space-y-1 max-h-64 overflow-y-auto overflow-x-hidden pr-0.5">
+                          {filteredTables.slice(0, 40).map((tbl) => {
+                            const tKey = `${tbl.schema}.${tbl.name}`
+                            const expanded = !!expandedTables[tKey]
+                            const cols = columnsByTable[tKey] || []
+                            const isLoading = !!loadingTables[tKey]
+                            return (
+                              <div
+                                key={tKey}
+                                className="rounded-lg border bg-card/80 overflow-hidden min-w-0"
+                                onContextMenu={(e) => openTableContextMenu(e, tbl)}
+                              >
+                                <div className="flex items-center gap-1 px-1.5 py-1 hover:bg-accent/50 min-w-0">
+                                  <button
+                                    type="button"
+                                    className="p-0.5 text-muted-foreground hover:text-foreground shrink-0"
+                                    onClick={() => {
+                                      const next = !expanded
+                                      setExpandedTables((prev) => ({ ...prev, [tKey]: next }))
+                                      if (next && !columnsByTable[tKey]) fetchColumnsForTable(tbl)
+                                    }}
+                                    title={t('sql.side.showColumns')}
+                                  >
+                                    {expanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="flex-1 min-w-0 text-left font-mono-code text-[11px] font-medium truncate hover:text-primary"
+                                    onClick={() => insertAtCursor(qualifyTableForEngine(session.engine, tbl))}
+                                    title={`${tbl.name} — ${t('sql.side.insertTableName')}`}
+                                  >
+                                    {tbl.name}
+                                  </button>
+                                  <div className="flex items-center gap-0.5 shrink-0">
+                                    {(['select', 'insert', 'update'] as const).map((kind) => (
                                       <button
-                                        key={c.name}
+                                        key={kind}
                                         type="button"
-                                        onClick={() => insertAtCursor(quoteIdentForEngine(session.engine, c.name))}
-                                        onContextMenu={(e) => openColumnContextMenu(e, tbl, c)}
-                                        className="w-full flex items-center gap-1.5 px-1 py-0.5 rounded hover:bg-accent text-left text-[11px]"
-                                        title={t('sql.side.insertColumnTitle', { name: c.name, type: c.data_type })}
+                                        onClick={async () => {
+                                          let loadedCols = columnsByTable[tKey]
+                                          if (!loadedCols) {
+                                            try {
+                                              const st = await api.getTableStructure(tbl.schema, tbl.name)
+                                              loadedCols = st.columns
+                                              setColumnsByTable((prev) => ({ ...prev, [tKey]: st.columns, [tbl.name]: st.columns }))
+                                            } catch {
+                                              loadedCols = []
+                                            }
+                                          }
+                                          onSqlChange(buildTableSnippet(session.engine, tbl, loadedCols || [], kind, lang), true)
+                                        }}
+                                        className="text-[9px] font-mono-code px-1 py-0.5 rounded bg-muted hover:bg-primary hover:text-primary-foreground uppercase"
+                                        title={t('sql.side.buildQuery', { table: tbl.name, kind: kind.toUpperCase() })}
                                       >
-                                        {c.is_primary_key ? <KeyRound className="h-3 w-3 text-amber-500 shrink-0" /> : <Columns3 className="h-3 w-3 text-muted-foreground shrink-0" />}
-                                        <span className="font-mono-code truncate">{c.name}</span>
-                                        <span className="ml-auto text-[10px] text-muted-foreground font-mono-code truncate max-w-[90px]">{c.data_type}</span>
+                                        {kind.slice(0, 3)}
                                       </button>
-                                    ))
-                                  )}
+                                    ))}
+                                  </div>
                                 </div>
-                              )}
+                                {expanded && (
+                                  <div className="border-t bg-muted/20 px-2 py-1 space-y-0.5 min-w-0">
+                                    {isLoading ? (
+                                      <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground py-1">
+                                        <Loader2 className="h-3 w-3 animate-spin" />
+                                        {t('sql.side.loadingColumns')}
+                                      </div>
+                                    ) : cols.length === 0 ? (
+                                      <p className="text-[10px] text-muted-foreground py-0.5">{t('sql.side.noColumnInfo')}</p>
+                                    ) : (
+                                      cols.map((c) => (
+                                        <button
+                                          key={c.name}
+                                          type="button"
+                                          onClick={() => insertAtCursor(quoteIdentForEngine(session.engine, c.name))}
+                                          onContextMenu={(e) => openColumnContextMenu(e, tbl, c)}
+                                          className="w-full min-w-0 flex items-center gap-1.5 px-1 py-0.5 rounded hover:bg-accent text-left text-[11px]"
+                                          title={t('sql.side.insertColumnTitle', { name: c.name, type: c.data_type })}
+                                        >
+                                          {c.is_primary_key ? (
+                                            <KeyRound className="h-3 w-3 text-amber-500 shrink-0" />
+                                          ) : (
+                                            <Columns3 className="h-3 w-3 text-muted-foreground shrink-0" />
+                                          )}
+                                          <span className="font-mono-code truncate min-w-0 flex-1">{c.name}</span>
+                                          <span className="text-[10px] text-muted-foreground font-mono-code truncate max-w-[85px] shrink-0">
+                                            {c.data_type}
+                                          </span>
+                                        </button>
+                                      ))
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            )
+                          })}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="rounded-xl border bg-card p-2.5 space-y-2 text-[11px] min-w-0 overflow-hidden">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <Sparkles className="h-3.5 w-3.5 text-primary shrink-0" />
+                        <span className="font-semibold truncate">{t('sql.side.guideTitle', { engine: dialectRef.label })}</span>
+                      </div>
+                      <div className="space-y-1.5 text-[10px] min-w-0">
+                        {[
+                          [t('sql.side.guide.quote'), dialectRef.identQuote],
+                          [t('sql.side.guide.paging'), dialectRef.pagination],
+                          [t('sql.side.guide.autoId'), dialectRef.autoIncrement],
+                          [t('sql.side.guide.now'), dialectRef.currentTime],
+                          [t('sql.side.guide.nullAlt'), dialectRef.nullCoalesce],
+                        ].map(([k, v]) => (
+                          <div key={k} className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 min-w-0">
+                            <span className="text-muted-foreground shrink-0">{k}</span>
+                            <code className="font-mono-code text-[10px] text-foreground break-words text-right min-w-0">
+                              {v}
+                            </code>
+                          </div>
+                        ))}
+                      </div>
+                      <ul className="space-y-1 pt-1.5 border-t text-[10px] text-muted-foreground list-disc pl-3.5 break-words">
+                        {dialectRef.tips.map((tip, idx) => (
+                          <li key={idx} className="break-words">{tip}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between px-3 py-1.5 border-b shrink-0">
+                    <span className="text-[11px] font-medium text-muted-foreground truncate">{t('sql.history.heading')}</span>
+                    {history.length > 0 && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-6 w-6 shrink-0"
+                        title={t('sql.history.clear')}
+                        onClick={async () => {
+                          await api.clearHistory()
+                          await onRefreshHistory()
+                        }}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
+                  </div>
+                  <div className="flex-1 overflow-y-auto overflow-x-hidden p-2 min-w-0">
+                    {history.length === 0 ? (
+                      <p className="text-xs text-muted-foreground p-2 text-center">{t('sql.history.empty')}</p>
+                    ) : (
+                      <div className="space-y-1.5 min-w-0">
+                        {history.map((item) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => onSqlChange(item.sql, true)}
+                            onContextMenu={(e) => openHistoryContextMenu(e, item)}
+                            onDoubleClick={() => {
+                              onSqlChange(item.sql, true)
+                              handleRun(item.sql)
+                            }}
+                            className="w-full text-left rounded-lg border bg-card p-2 hover:bg-accent/50 transition-colors min-w-0 overflow-hidden"
+                          >
+                            <div className="flex items-center justify-between gap-1 mb-1 min-w-0">
+                              <span className="text-[10px] font-mono-code text-muted-foreground truncate">
+                                {getEngineMeta(item.engine).shortLabel} • {item.database}
+                              </span>
+                              <span className={`text-[10px] font-medium shrink-0 ${item.ok ? 'text-emerald-500' : 'text-destructive'}`}>
+                                {item.ok ? `${item.execution_ms}ms` : t('sql.history.failed')}
+                              </span>
                             </div>
-                          )
-                        })}
+                            <p className="text-[11px] font-mono-code line-clamp-2 break-all text-foreground">{item.sql}</p>
+                          </button>
+                        ))}
                       </div>
                     )}
                   </div>
-
-                  <div className="rounded-lg border bg-card p-2.5 space-y-2 text-[11px]">
-                    <div className="flex items-center justify-between">
-                      <span className="font-semibold flex items-center gap-1.5">
-                        <Sparkles className="h-3.5 w-3.5 text-primary" />
-                        {t('sql.side.guideTitle', { engine: dialectRef.label })}
-                      </span>
-                    </div>
-                    <div className="space-y-1 font-mono-code text-[10px]">
-                      {[
-                        [t('sql.side.guide.quote'), dialectRef.identQuote],
-                        [t('sql.side.guide.paging'), dialectRef.pagination],
-                        [t('sql.side.guide.autoId'), dialectRef.autoIncrement],
-                        [t('sql.side.guide.now'), dialectRef.currentTime],
-                        [t('sql.side.guide.nullAlt'), dialectRef.nullCoalesce],
-                      ].map(([k, v]) => (
-                        <div key={k} className="flex justify-between gap-2">
-                          <span className="text-muted-foreground font-sans">{k}</span>
-                          <span className="truncate">{v}</span>
-                        </div>
-                      ))}
-                    </div>
-                    <ul className="space-y-1 pt-1 border-t text-[10px] text-muted-foreground list-disc pl-3.5">
-                      {dialectRef.tips.map((tip, idx) => (
-                        <li key={idx}>{tip}</li>
-                      ))}
-                    </ul>
-                  </div>
-                </div>
-              </ScrollArea>
-            ) : (
-              <>
-                <div className="flex items-center justify-between px-3 py-1.5 border-b">
-                  <span className="text-[11px] font-medium text-muted-foreground">{t('sql.history.heading')}</span>
-                  {history.length > 0 && (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-6 w-6"
-                      title={t('sql.history.clear')}
-                      onClick={async () => {
-                        await api.clearHistory()
-                        await onRefreshHistory()
-                      }}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  )}
-                </div>
-                <ScrollArea className="flex-1 p-2">
-                  {history.length === 0 ? (
-                    <p className="text-xs text-muted-foreground p-2 text-center">{t('sql.history.empty')}</p>
-                  ) : (
-                    <div className="space-y-1.5">
-                      {history.map((item) => (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => onSqlChange(item.sql, true)}
-                          onContextMenu={(e) => openHistoryContextMenu(e, item)}
-                          onDoubleClick={() => {
-                            onSqlChange(item.sql, true)
-                            handleRun(item.sql)
-                          }}
-                          className="w-full text-left rounded-md border bg-card p-2 hover:bg-accent/50 transition-colors"
-                        >
-                          <div className="flex items-center justify-between gap-1 mb-1">
-                            <span className="text-[10px] font-mono-code text-muted-foreground truncate">
-                              {getEngineMeta(item.engine).shortLabel} • {item.database}
-                            </span>
-                            <span className={`text-[10px] font-medium ${item.ok ? 'text-emerald-500' : 'text-destructive'}`}>
-                              {item.ok ? `${item.execution_ms}ms` : t('sql.history.failed')}
-                            </span>
-                          </div>
-                          <p className="text-[11px] font-mono-code line-clamp-2 break-all text-foreground">{item.sql}</p>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </ScrollArea>
-              </>
-            )}
-          </div>
+                </>
+              )}
+            </div>
+          </>
         )}
       </div>
     </div>

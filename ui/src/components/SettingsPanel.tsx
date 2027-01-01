@@ -288,7 +288,7 @@ export default function SettingsPanel({
                   )}
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-semibold text-sm">Filli v{systemStatus?.current_version || '1.0.6'}</span>
+                      <span className="font-semibold text-sm">Filli v{systemStatus?.current_version || '1.0.7'}</span>
                       {systemStatus?.update_available ? (
                         <Badge variant="warning">{t('set.sys.newVersion', { version: systemStatus.latest_version })}</Badge>
                       ) : (
@@ -755,7 +755,7 @@ export default function SettingsPanel({
             <div className="bg-muted/40 p-4 rounded-xl border space-y-2 text-xs">
               <div className="flex items-center justify-between">
                 <span className="text-muted-foreground">{t('set.info.version')}</span>
-                <span className="font-semibold">Filli v{systemStatus?.current_version || '1.0.6'}</span>
+                <span className="font-semibold">Filli v{systemStatus?.current_version || '1.0.7'}</span>
               </div>
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <span className="text-muted-foreground">{t('set.info.engines')}</span>

@@ -23,6 +23,7 @@ import { Badge } from '@/components/ui/badge'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Separator } from '@/components/ui/separator'
 import { api } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 import {
   getEngineMeta,
   SQL_ENGINES,
@@ -43,7 +44,7 @@ const ENGINE_VERSIONS: Record<SqlEngine, string[]> = {
   postgres: ['17', '16', '15'],
   mysql: ['8.4 LTS', '8.0'],
   mariadb: ['11.4 LTS', '10.11'],
-  sqlite: ['3.46 (Gömülü + CLI)'],
+  sqlite: ['3.46'],
   mssql: ['2022 Express'],
   clickhouse: ['24.x LTS'],
   cockroachdb: ['24.3'],
@@ -63,6 +64,7 @@ export default function SqlInstallerPanel({
   onConnected,
   onToast,
 }: Props) {
+  const { t } = useI18n()
   // Step 1: Target ("local" | "remote")
   const [target, setTarget] = useState<'local' | 'remote'>('local')
 
@@ -165,23 +167,23 @@ export default function SqlInstallerPanel({
         if (next.status === 'completed') {
           await onRefreshConnections()
           onToast(
-            'SQL Kurulumu Tamamlandı!',
-            `${getEngineMeta(next.engine).label} kuruldu ve kullanıma hazır.`,
+            t('inst.toast.completedTitle'),
+            t('inst.toast.completedDesc', { engine: getEngineMeta(next.engine).label }),
             'success',
           )
         } else if (next.status === 'failed') {
-          onToast('Kurulum başarısız', next.error || 'Logları inceleyin.', 'destructive')
+          onToast(t('inst.toast.failedTitle'), next.error || t('inst.toast.failedFallback'), 'destructive')
         }
       } catch {
         // ignore transient poll error
       }
     }, 1100)
     return () => clearInterval(interval)
-  }, [job, onRefreshConnections, onToast])
+  }, [job, onRefreshConnections, onToast, t])
 
   const handleDetectRemote = async () => {
     if (!ssh.host.trim()) {
-      onToast('Eksik bilgi', 'Uzak sunucu IP veya alan adını girin.', 'destructive')
+      onToast(t('inst.toast.missingInfoTitle'), t('inst.toast.missingHostDesc'), 'destructive')
       return
     }
     setDetectingRemote(true)
@@ -189,9 +191,9 @@ export default function SqlInstallerPanel({
     try {
       const detected = await api.detectRemoteSystem(ssh)
       setRemoteSys(detected)
-      onToast('Sunucu algılandı', detected.message, 'success')
+      onToast(t('inst.toast.serverDetectedTitle'), detected.message, 'success')
     } catch (e) {
-      onToast('SSH tespit hatası', (e as Error).message, 'destructive')
+      onToast(t('inst.toast.sshDetectErrorTitle'), (e as Error).message, 'destructive')
     } finally {
       setDetectingRemote(false)
     }
@@ -200,12 +202,12 @@ export default function SqlInstallerPanel({
   const handleStartInstall = async () => {
     if (target === 'remote') {
       if (!ssh.host.trim()) {
-        onToast('Sunucu gerekli', 'Lütfen önce uzak sunucu SSH bilgilerini girin.', 'destructive')
+        onToast(t('inst.toast.serverRequiredTitle'), t('inst.toast.serverRequiredDesc'), 'destructive')
         return
       }
     }
     if (engine !== 'sqlite' && !adminPassword.trim()) {
-      onToast('Şifre gerekli', 'Yönetici (root/postgres/sa) şifresi belirleyin.', 'destructive')
+      onToast(t('inst.toast.passwordRequiredTitle'), t('inst.toast.passwordRequiredDesc'), 'destructive')
       return
     }
     setStarting(true)
@@ -225,7 +227,7 @@ export default function SqlInstallerPanel({
       })
       setJob(started)
     } catch (e) {
-      onToast('Kurulum başlatılamadı', (e as Error).message, 'destructive')
+      onToast(t('inst.toast.startErrorTitle'), (e as Error).message, 'destructive')
     } finally {
       setStarting(false)
     }
@@ -254,7 +256,7 @@ export default function SqlInstallerPanel({
       })
       await onConnected(info)
     } catch (e) {
-      onToast('Bağlantı hatası', (e as Error).message, 'destructive')
+      onToast(t('inst.toast.connectErrorTitle'), (e as Error).message, 'destructive')
     }
   }
 
@@ -264,8 +266,8 @@ export default function SqlInstallerPanel({
     <div className="flex h-full flex-col">
       <div className="flex h-14 items-center px-4 border-b shrink-0 gap-2">
         <HardDriveDownload className="h-5 w-5 text-primary" />
-        <h2 className="font-semibold">Tek Tıkla SQL Kurulum Merkezi</h2>
-        <Badge variant="secondary" className="text-xs">Yerel & Uzak SSH</Badge>
+        <h2 className="font-semibold">{t('inst.headerTitle')}</h2>
+        <Badge variant="secondary" className="text-xs">{t('inst.headerBadge')}</Badge>
       </div>
 
       <ScrollArea className="flex-1 p-4">
@@ -274,7 +276,7 @@ export default function SqlInstallerPanel({
           <div className="space-y-3">
             <div className="flex items-center gap-2">
               <Badge className="h-5 w-5 rounded-full p-0 flex items-center justify-center">1</Badge>
-              <h3 className="font-semibold text-sm">Kurulum Hedefini Seçin: Yerel mi, Uzak Sunucu mu?</h3>
+              <h3 className="font-semibold text-sm">{t('inst.step1Title')}</h3>
             </div>
             <div className="grid sm:grid-cols-2 gap-3">
               <button
@@ -291,11 +293,11 @@ export default function SqlInstallerPanel({
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    <span className="font-semibold text-sm">Bu Bilgisayara Kur (Yerel)</span>
-                    {target === 'local' && <Badge variant="success" className="text-[10px]">Seçili</Badge>}
+                    <span className="font-semibold text-sm">{t('inst.targetLocalTitle')}</span>
+                    {target === 'local' && <Badge variant="success" className="text-[10px]">{t('inst.selected')}</Badge>}
                   </div>
                   <p className="text-xs text-muted-foreground mt-1">
-                    Kendi bilgisayarınıza seçtiğiniz SQL veritabanı motorunu otomatik indirir ve servis olarak yapılandırır.
+                    {t('inst.targetLocalDesc')}
                   </p>
                   {localSys && (
                     <p className="text-[11px] font-mono-code text-primary mt-2 truncate">
@@ -319,11 +321,11 @@ export default function SqlInstallerPanel({
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    <span className="font-semibold text-sm">Uzak Sunucuya Kur (SSH)</span>
-                    {target === 'remote' && <Badge variant="success" className="text-[10px]">Seçili</Badge>}
+                    <span className="font-semibold text-sm">{t('inst.targetRemoteTitle')}</span>
+                    {target === 'remote' && <Badge variant="success" className="text-[10px]">{t('inst.selected')}</Badge>}
                   </div>
                   <p className="text-xs text-muted-foreground mt-1">
-                    VPS/VDS sunucunuzun işletim sistemini ve sürümünü SSH üzerinden otomatik tespit eder, uygun paketlerle uzaktan kurar.
+                    {t('inst.targetRemoteDesc')}
                   </p>
                 </div>
               </button>
@@ -335,7 +337,7 @@ export default function SqlInstallerPanel({
                 <div className="flex items-center justify-between flex-wrap gap-2">
                   <div className="flex items-center gap-2">
                     <Server className="h-4 w-4 text-primary" />
-                    <h4 className="font-medium text-xs">Uzak Sunucu SSH Bilgileri & Otomatik İşletim Sistemi Tespiti</h4>
+                    <h4 className="font-medium text-xs">{t('inst.sshSectionTitle')}</h4>
                   </div>
                   <Button
                     size="sm"
@@ -349,22 +351,22 @@ export default function SqlInstallerPanel({
                     ) : (
                       <RefreshCw className="h-3.5 w-3.5 mr-1.5" />
                     )}
-                    İşletim Sistemini Tespit Et
+                    {t('inst.detectOs')}
                   </Button>
                 </div>
 
                 <div className="grid sm:grid-cols-4 gap-3">
                   <div className="sm:col-span-2">
-                    <Label className="text-xs">Sunucu IP / Host *</Label>
+                    <Label className="text-xs">{t('inst.sshHostLabel')}</Label>
                     <Input
-                      placeholder="192.168.1.50 veya db.sirketim.com"
+                      placeholder={t('inst.sshHostPlaceholder')}
                       value={ssh.host}
                       onChange={(e) => setSsh({ ...ssh, host: e.target.value })}
                       className="mt-1 h-8 text-xs font-mono-code"
                     />
                   </div>
                   <div>
-                    <Label className="text-xs">SSH Port</Label>
+                    <Label className="text-xs">{t('inst.sshPortLabel')}</Label>
                     <Input
                       type="number"
                       value={ssh.port}
@@ -373,7 +375,7 @@ export default function SqlInstallerPanel({
                     />
                   </div>
                   <div>
-                    <Label className="text-xs">Kullanıcı Adı</Label>
+                    <Label className="text-xs">{t('inst.sshUserLabel')}</Label>
                     <Input
                       placeholder="root / ubuntu"
                       value={ssh.username}
@@ -385,19 +387,19 @@ export default function SqlInstallerPanel({
 
                 <div className="grid sm:grid-cols-3 gap-3 items-end">
                   <div>
-                    <Label className="text-xs">Kimlik Doğrulama</Label>
+                    <Label className="text-xs">{t('inst.sshAuthLabel')}</Label>
                     <select
                       value={ssh.auth_type}
                       onChange={(e) => setSsh({ ...ssh, auth_type: e.target.value as 'password' | 'key' })}
                       className="mt-1 w-full h-8 px-2 text-xs bg-background border border-input rounded-md"
                     >
-                      <option value="password">SSH Şifresi</option>
-                      <option value="key">SSH Özel Anahtar (.pem / id_rsa)</option>
+                      <option value="password">{t('inst.sshAuthPassword')}</option>
+                      <option value="key">{t('inst.sshAuthKey')}</option>
                     </select>
                   </div>
                   {ssh.auth_type === 'password' ? (
                     <div>
-                      <Label className="text-xs">SSH Şifresi</Label>
+                      <Label className="text-xs">{t('inst.sshAuthPassword')}</Label>
                       <Input
                         type="password"
                         placeholder="••••••••"
@@ -408,9 +410,9 @@ export default function SqlInstallerPanel({
                     </div>
                   ) : (
                     <div>
-                      <Label className="text-xs">Özel Anahtar Dosya Yolu</Label>
+                      <Label className="text-xs">{t('inst.sshKeyPathLabel')}</Label>
                       <Input
-                        placeholder="C:\Users\ad\.ssh\id_ed25519"
+                        placeholder={t('inst.sshKeyPlaceholder')}
                         value={ssh.private_key_path || ''}
                         onChange={(e) => setSsh({ ...ssh, private_key_path: e.target.value })}
                         className="mt-1 h-8 text-xs font-mono-code"
@@ -423,7 +425,9 @@ export default function SqlInstallerPanel({
                       checked={ssh.use_sudo}
                       onChange={(e) => setSsh({ ...ssh, use_sudo: e.target.checked })}
                     />
-                    Root değilse <code className="bg-muted px-1 rounded">sudo</code> kullan
+                    {t('inst.useSudoPrefix')}
+                    <code className="bg-muted px-1 rounded">sudo</code>
+                    {t('inst.useSudoSuffix')}
                   </label>
                 </div>
 
@@ -433,18 +437,22 @@ export default function SqlInstallerPanel({
                       <Cpu className="h-4 w-4 text-emerald-500 shrink-0" />
                       <div>
                         <p className="font-semibold">
-                          Algılanan Sistem: {remoteSys.os_name} {remoteSys.os_version} ({remoteSys.arch})
+                          {t('inst.detectedSystem', {
+                            os: remoteSys.os_name,
+                            version: remoteSys.os_version,
+                            arch: remoteSys.arch,
+                          })}
                         </p>
                         <p className="text-[11px] text-muted-foreground">
-                          Paket Yöneticisi: <strong>{remoteSys.package_manager}</strong>
+                          {t('inst.packageManager')} <strong>{remoteSys.package_manager}</strong>
                           {remoteSys.ram_total && ` • RAM: ${remoteSys.ram_total}`}
-                          {remoteSys.disk_free && ` • Boş Disk: ${remoteSys.disk_free}`}
+                          {remoteSys.disk_free && t('inst.freeDisk', { size: remoteSys.disk_free })}
                           {remoteSys.installed_engines.length > 0 &&
-                            ` • Kurulu SQL: ${remoteSys.installed_engines.join(', ')}`}
+                            t('inst.installedSql', { engines: remoteSys.installed_engines.join(', ') })}
                         </p>
                       </div>
                     </div>
-                    <Badge variant="success">Kuruluma Uygun</Badge>
+                    <Badge variant="success">{t('inst.readyToInstall')}</Badge>
                   </div>
                 )}
               </div>
@@ -457,7 +465,7 @@ export default function SqlInstallerPanel({
           <div className="space-y-3">
             <div className="flex items-center gap-2">
               <Badge className="h-5 w-5 rounded-full p-0 flex items-center justify-center">2</Badge>
-              <h3 className="font-semibold text-sm">Kurulacak SQL Dilini / Motorunu Seçin</h3>
+              <h3 className="font-semibold text-sm">{t('inst.step2Title')}</h3>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               {SQL_ENGINES.map((eng) => {
@@ -481,13 +489,13 @@ export default function SqlInstallerPanel({
                       />
                       {isInstalled && (
                         <Badge variant="secondary" className="text-[9px] px-1 py-0">
-                          Algılandı
+                          {t('inst.detected')}
                         </Badge>
                       )}
                     </div>
                     <p className="font-semibold text-xs mt-2">{eng.label}</p>
                     <p className="text-[11px] text-muted-foreground mt-0.5 line-clamp-2">
-                      {eng.description}
+                      {t(`eng.${eng.id}.desc`)}
                     </p>
                   </button>
                 )
@@ -503,7 +511,10 @@ export default function SqlInstallerPanel({
               <div className="flex items-center gap-2">
                 <Badge className="h-5 w-5 rounded-full p-0 flex items-center justify-center">3</Badge>
                 <h3 className="font-semibold text-sm">
-                  {engineMeta.label} Kurulum Ayarları ({target === 'local' ? 'Yerel Kurulum' : 'Uzak Sunucu Kurulumu'})
+                  {t('inst.step3Title', {
+                    engine: engineMeta.label,
+                    mode: target === 'local' ? t('inst.modeLocal') : t('inst.modeRemote'),
+                  })}
                 </h3>
               </div>
               <Badge variant="outline" style={{ borderColor: engineMeta.badgeColor }}>
@@ -515,34 +526,40 @@ export default function SqlInstallerPanel({
               {engine === 'sqlite' && target === 'local' ? (
                 <div className="grid sm:grid-cols-2 gap-4">
                   <div className="sm:col-span-2">
-                    <Label className="text-xs">Oluşturulacak SQLite Veritabanı Dosya Adı</Label>
+                    <Label className="text-xs">{t('inst.sqliteFileLabel')}</Label>
                     <Input
                       value={sqliteFileName}
                       onChange={(e) => setSqliteFileName(e.target.value)}
-                      placeholder="proje_veritabani.db"
+                      placeholder={t('inst.sqliteFilePlaceholder')}
                       className="mt-1 h-9 font-mono-code"
                     />
                     <p className="text-[11px] text-muted-foreground mt-1">
-                      Filli gömülü SQLite motoruna sahiptir; dosya anında <code className="bg-muted px-1 rounded">fili_data/databases/</code> içinde WAL modunda oluşturulur.
+                      {t('inst.sqliteNotePrefix')}
+                      <code className="bg-muted px-1 rounded">fili_data/databases/</code>
+                      {t('inst.sqliteNoteSuffix')}
                     </p>
                   </div>
                 </div>
               ) : (
                 <div className="grid sm:grid-cols-3 gap-3">
                   <div>
-                    <Label className="text-xs">Sürüm</Label>
+                    <Label className="text-xs">{t('inst.versionLabel')}</Label>
                     <select
                       value={version}
                       onChange={(e) => setVersion(e.target.value)}
                       className="mt-1 w-full h-9 px-3 text-xs bg-background border border-input rounded-md"
                     >
                       {ENGINE_VERSIONS[engine].map((v) => (
-                        <option key={v} value={v}>{v}</option>
+                        <option key={v} value={v}>
+                          {engine === 'sqlite' && v === '3.46'
+                            ? t('inst.sqliteVersion', { version: v })
+                            : v}
+                        </option>
                       ))}
                     </select>
                   </div>
                   <div>
-                    <Label className="text-xs">Port</Label>
+                    <Label className="text-xs">{t('inst.portLabel')}</Label>
                     <Input
                       type="number"
                       value={port}
@@ -551,7 +568,7 @@ export default function SqlInstallerPanel({
                     />
                   </div>
                   <div>
-                    <Label className="text-xs">Başlangıç Veritabanı (İsteğe Bağlı)</Label>
+                    <Label className="text-xs">{t('inst.initialDbLabel')}</Label>
                     <Input
                       value={initialDb}
                       onChange={(e) => setInitialDb(e.target.value)}
@@ -562,7 +579,7 @@ export default function SqlInstallerPanel({
                   <div className="sm:col-span-3">
                     <Label className="text-xs flex items-center gap-1.5">
                       <KeyRound className="h-3.5 w-3.5" />
-                      Yönetici ({engineMeta.defaultUser || 'admin'}) Şifresi
+                      {t('inst.adminPasswordLabel', { user: engineMeta.defaultUser || 'admin' })}
                     </Label>
                     <div className="flex gap-2 mt-1">
                       <Input
@@ -578,7 +595,7 @@ export default function SqlInstallerPanel({
                         onClick={() => setAdminPassword(generateStrongPassword())}
                       >
                         <Wand2 className="h-3.5 w-3.5 mr-1" />
-                        Şifre Üret
+                        {t('inst.generatePassword')}
                       </Button>
                     </div>
                   </div>
@@ -594,7 +611,7 @@ export default function SqlInstallerPanel({
                         checked={autoStart}
                         onChange={(e) => setAutoStart(e.target.checked)}
                       />
-                      Sistem açılışında servisi otomatik başlat
+                      {t('inst.autoStartLabel')}
                     </label>
                     <label className="flex items-center gap-2 text-xs cursor-pointer">
                       <input
@@ -602,7 +619,7 @@ export default function SqlInstallerPanel({
                         checked={allowRemote}
                         onChange={(e) => setAllowRemote(e.target.checked)}
                       />
-                      Dış ağ bağlantılarına izin ver (listen_addresses / uzaktan erişim)
+                      {t('inst.allowRemoteLabel')}
                     </label>
                   </>
                 )}
@@ -612,7 +629,7 @@ export default function SqlInstallerPanel({
                     checked={autoAddConn}
                     onChange={(e) => setAutoAddConn(e.target.checked)}
                   />
-                  Kurulum bitince Filli Bağlantılarına otomatik kaydet
+                  {t('inst.autoAddConnLabel')}
                 </label>
               </div>
 
@@ -621,7 +638,7 @@ export default function SqlInstallerPanel({
                 <div className="rounded-md bg-muted/60 border p-3 space-y-1.5">
                   <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
                     <ShieldCheck className="h-3.5 w-3.5 text-primary" />
-                    <span>Uygulanacak Otomatik Kurulum Adımları</span>
+                    <span>{t('inst.previewTitle')}</span>
                   </div>
                   <pre className="text-[11px] font-mono-code whitespace-pre-wrap max-h-36 overflow-y-auto text-foreground/90">
                     {previewCmds.join('\n')}
@@ -640,7 +657,7 @@ export default function SqlInstallerPanel({
                   ) : (
                     <Play className="h-4 w-4 mr-1.5" />
                   )}
-                  {engineMeta.label} Kurulumunu Başlat
+                  {t('inst.startInstall', { engine: engineMeta.label })}
                 </Button>
               </div>
             </div>
@@ -666,12 +683,12 @@ export default function SqlInstallerPanel({
                           : 'secondary'
                     }
                   >
-                    %{job.progress}
+                    {t('inst.progressPct', { pct: job.progress })}
                   </Badge>
                   {job.status === 'completed' && job.created_profile_id && (
                     <Button size="sm" className="h-7 text-xs" onClick={handleConnectInstalled}>
                       <Plug className="h-3.5 w-3.5 mr-1" />
-                      Hemen Bağlan
+                      {t('inst.connectNow')}
                     </Button>
                   )}
                 </div>
@@ -685,7 +702,7 @@ export default function SqlInstallerPanel({
               <div className="p-3 bg-black/85 text-emerald-300 font-mono-code text-[11px] max-h-56 overflow-y-auto space-y-1">
                 <div className="flex items-center gap-1.5 text-zinc-400 mb-1">
                   <Terminal className="h-3.5 w-3.5" />
-                  <span>Canlı Kurulum Çıktısı</span>
+                  <span>{t('inst.liveOutput')}</span>
                 </div>
                 {job.logs.map((line, i) => (
                   <div key={i} className="whitespace-pre-wrap break-all">

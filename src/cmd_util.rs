@@ -45,7 +45,14 @@ pub fn probe_binary(program: &str, version_arg: &str) -> Option<String> {
     let stderr = String::from_utf8_lossy(&out.stderr).trim().to_string();
     let combined = if !stdout.is_empty() { stdout } else { stderr };
     if out.status.success() || !combined.is_empty() {
-        Some(combined.lines().next().unwrap_or("Kurulu").trim().to_string())
+        Some(
+            combined
+                .lines()
+                .next()
+                .unwrap_or(if crate::i18n::is_en() { "Installed" } else { "Kurulu" })
+                .trim()
+                .to_string(),
+        )
     } else {
         None
     }
@@ -55,14 +62,14 @@ pub fn probe_binary(program: &str, version_arg: &str) -> Option<String> {
 pub fn validate_ssh_host(raw: &str) -> Result<String> {
     let host = raw.trim();
     if host.is_empty() || host.len() > 255 {
-        return Err(anyhow!("Geçersiz sunucu adresi."));
+        return Err(anyhow!("{}", tr!("Geçersiz sunucu adresi.", "Invalid server address.")));
     }
     if host.starts_with('-')
         || !host
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':' | '_'))
     {
-        return Err(anyhow!("Sunucu adresi geçersiz karakterler içeriyor."));
+        return Err(anyhow!("{}", tr!("Sunucu adresi geçersiz karakterler içeriyor.", "Server address contains invalid characters.")));
     }
     Ok(host.to_string())
 }
@@ -80,7 +87,7 @@ pub fn validate_ssh_user(raw: &str) -> Result<String> {
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
     {
-        return Err(anyhow!("SSH kullanıcı adı geçersiz karakterler içeriyor."));
+        return Err(anyhow!("{}", tr!("SSH kullanıcı adı geçersiz karakterler içeriyor.", "SSH username contains invalid characters.")));
     }
     Ok(user.to_string())
 }
@@ -149,7 +156,7 @@ pub async fn run_remote_ssh(ssh: &RemoteSshConfig, remote_script: &str) -> Resul
             let trimmed = key.trim();
             if !trimmed.is_empty() {
                 if trimmed.starts_with('-') {
-                    return Err(anyhow!("Geçersiz SSH anahtar yolu."));
+                    return Err(anyhow!("{}", tr!("Geçersiz SSH anahtar yolu.", "Invalid SSH key path.")));
                 }
                 cmd.arg("-i").arg(trimmed);
             }
@@ -175,7 +182,7 @@ pub async fn run_remote_ssh(ssh: &RemoteSshConfig, remote_script: &str) -> Resul
 
     let mut child = cmd
         .spawn()
-        .map_err(|e| anyhow!("OpenSSH (ssh) çalıştırılamadı: {}", e))?;
+        .map_err(|e| anyhow!("{}", tr!("OpenSSH (ssh) çalıştırılamadı: {}", "Failed to launch OpenSSH (ssh): {}", e)))?;
 
     if let Some(mut stdin) = child.stdin.take() {
         let _ = stdin.write_all(remote_script.as_bytes()).await;
@@ -188,7 +195,7 @@ pub async fn run_remote_ssh(ssh: &RemoteSshConfig, remote_script: &str) -> Resul
     let output = child
         .wait_with_output()
         .await
-        .map_err(|e| anyhow!("OpenSSH çıktısı alınamadı: {}", e))?;
+        .map_err(|e| anyhow!("{}", tr!("OpenSSH çıktısı alınamadı: {}", "Failed to read OpenSSH output: {}", e)))?;
 
     let mut text = String::from_utf8_lossy(&output.stdout).to_string();
     let err = String::from_utf8_lossy(&output.stderr);

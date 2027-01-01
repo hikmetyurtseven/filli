@@ -6,7 +6,8 @@ use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
+use std::time::Duration;
 
 const DPAPI_PREFIX: &str = "dpapi:";
 
@@ -315,34 +316,65 @@ fn migrate_legacy_v1_if_needed() -> Option<FiliDataStore> {
     })
 }
 
-pub fn load_store() -> FiliDataStore {
-    let path = fili_data_file();
-    if let Ok(raw) = fs::read_to_string(&path) {
-        if let Ok(mut store) = serde_json::from_str::<FiliDataStore>(&raw) {
-            let mut needs_resave = false;
-            for c in &mut store.connections {
-                if !c.password.is_empty() {
-                    if c.password.starts_with(DPAPI_PREFIX) {
-                        c.password = decrypt_password(&c.password);
-                    } else if cfg!(target_os = "windows") && c.remember_password {
-                        // Legacy plaintext password found on Windows -> re-save encrypted via DPAPI
-                        needs_resave = true;
-                    }
-                }
-            }
-            restrict_file_permissions(&path);
-            if needs_resave {
-                let _ = save_store(&store);
-            }
-            return store;
+static STORE_LOCK: Mutex<()> = Mutex::new(());
+
+fn lock_store() -> std::sync::MutexGuard<'static, ()> {
+    STORE_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn read_store_file(path: &Path) -> Option<String> {
+    // Retry briefly so a transient sharing violation (AV scan, concurrent rename) never looks like "no data".
+    for attempt in 0..6u64 {
+        match fs::read_to_string(path) {
+            Ok(raw) => return Some(raw),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return None,
+            Err(_) => std::thread::sleep(Duration::from_millis(30 * (attempt + 1))),
         }
     }
+    None
+}
+
+fn load_store_locked() -> FiliDataStore {
+    let path = fili_data_file();
+    let exists = path.exists();
+    if let Some(raw) = read_store_file(&path) {
+        match serde_json::from_str::<FiliDataStore>(&raw) {
+            Ok(mut store) => {
+                let mut needs_resave = false;
+                for c in &mut store.connections {
+                    if !c.password.is_empty() {
+                        if c.password.starts_with(DPAPI_PREFIX) {
+                            c.password = decrypt_password(&c.password);
+                        } else if cfg!(target_os = "windows") && c.remember_password {
+                            // Legacy plaintext password found on Windows -> re-save encrypted via DPAPI
+                            needs_resave = true;
+                        }
+                    }
+                }
+                restrict_file_permissions(&path);
+                if needs_resave {
+                    let _ = save_store_locked(&store);
+                }
+                return store;
+            }
+            Err(_) => {
+                // Never silently destroy a file we could not parse: keep a backup copy first.
+                let stamp = Utc::now().timestamp();
+                let bak = path.with_extension(format!("corrupt-{}.bak", stamp));
+                let _ = fs::copy(&path, &bak);
+                restrict_file_permissions(&bak);
+            }
+        }
+    } else if exists {
+        // File exists but could not be read right now: do NOT overwrite it with defaults.
+        return FiliDataStore::default();
+    }
     let initial = migrate_legacy_v1_if_needed().unwrap_or_default();
-    let _ = save_store(&initial);
+    let _ = save_store_locked(&initial);
     initial
 }
 
-pub fn save_store(store: &FiliDataStore) -> Result<()> {
+fn save_store_locked(store: &FiliDataStore) -> Result<()> {
     let mut clean = store.clone();
     clean.version = store_version();
     for c in &mut clean.connections {
@@ -353,10 +385,49 @@ pub fn save_store(store: &FiliDataStore) -> Result<()> {
         }
     }
     let path = fili_data_file();
+    let tmp = path.with_extension("json.tmp");
     let json = serde_json::to_string_pretty(&clean)?;
-    fs::write(&path, json)?;
-    restrict_file_permissions(&path);
-    Ok(())
+    let mut last_err: Option<std::io::Error> = None;
+    for attempt in 0..6u64 {
+        let res = (|| -> std::io::Result<()> {
+            fs::write(&tmp, &json)?;
+            restrict_file_permissions(&tmp);
+            fs::rename(&tmp, &path)
+        })();
+        match res {
+            Ok(_) => {
+                restrict_file_permissions(&path);
+                return Ok(());
+            }
+            Err(e) => {
+                last_err = Some(e);
+                std::thread::sleep(Duration::from_millis(40 * (attempt + 1)));
+            }
+        }
+    }
+    let _ = fs::remove_file(&tmp);
+    Err(last_err
+        .map(anyhow::Error::from)
+        .unwrap_or_else(|| anyhow::anyhow!("fili_data.json yazilamadi")))
+}
+
+/// Atomically read-modify-write the whole store while holding the global lock (prevents lost updates).
+pub fn update_store<F: FnOnce(&mut FiliDataStore)>(f: F) -> Result<()> {
+    let _g = lock_store();
+    let mut store = load_store_locked();
+    f(&mut store);
+    save_store_locked(&store)
+}
+
+pub fn load_store() -> FiliDataStore {
+    let _g = lock_store();
+    load_store_locked()
+}
+
+#[allow(dead_code)]
+pub fn save_store(store: &FiliDataStore) -> Result<()> {
+    let _g = lock_store();
+    save_store_locked(store)
 }
 
 pub fn load_connections() -> Vec<ConnectionProfile> {
@@ -364,9 +435,8 @@ pub fn load_connections() -> Vec<ConnectionProfile> {
 }
 
 pub fn save_connections(conns: &[ConnectionProfile]) -> Result<()> {
-    let mut store = load_store();
-    store.connections = conns.to_vec();
-    save_store(&store)
+    let v = conns.to_vec();
+    update_store(move |store| store.connections = v)
 }
 
 pub fn load_history() -> Vec<QueryHistoryItem> {
@@ -374,18 +444,16 @@ pub fn load_history() -> Vec<QueryHistoryItem> {
 }
 
 pub fn append_history(item: QueryHistoryItem) -> Result<()> {
-    let mut store = load_store();
-    store.history.insert(0, item);
-    if store.history.len() > 250 {
-        store.history.truncate(250);
-    }
-    save_store(&store)
+    update_store(move |store| {
+        store.history.insert(0, item);
+        if store.history.len() > 250 {
+            store.history.truncate(250);
+        }
+    })
 }
 
 pub fn clear_history() -> Result<()> {
-    let mut store = load_store();
-    store.history.clear();
-    save_store(&store)
+    update_store(|store| store.history.clear())
 }
 
 pub fn load_settings() -> AppSettings {
@@ -393,9 +461,8 @@ pub fn load_settings() -> AppSettings {
 }
 
 pub fn save_settings(settings: &AppSettings) -> Result<()> {
-    let mut store = load_store();
-    store.settings = settings.clone();
-    save_store(&store)
+    let s = settings.clone();
+    update_store(move |store| store.settings = s)
 }
 
 pub fn load_sql_drafts() -> HashMap<String, String> {
@@ -407,23 +474,24 @@ pub fn save_sql_draft(key: &str, sql: &str) -> Result<()> {
     if k.is_empty() || k.len() > 256 {
         return Ok(());
     }
-    let mut store = load_store();
     // Limit single draft size to 512 KB and keep at most 64 draft slots
-    let clamped = if sql.len() > 512 * 1024 {
+    let clamped: String = if sql.len() > 512 * 1024 {
         sql.chars().take(512 * 1024).collect()
     } else {
         sql.to_string()
     };
-    store.sql_drafts.insert(k.to_string(), clamped);
-    if store.sql_drafts.len() > 64 {
-        if let Some(oldest) = store
-            .sql_drafts
-            .keys()
-            .find(|existing| existing.as_str() != k)
-            .cloned()
-        {
-            store.sql_drafts.remove(&oldest);
+    let key = k.to_string();
+    update_store(move |store| {
+        store.sql_drafts.insert(key.clone(), clamped);
+        if store.sql_drafts.len() > 64 {
+            if let Some(oldest) = store
+                .sql_drafts
+                .keys()
+                .find(|existing| existing.as_str() != key.as_str())
+                .cloned()
+            {
+                store.sql_drafts.remove(&oldest);
+            }
         }
-    }
-    save_store(&store)
+    })
 }

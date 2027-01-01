@@ -52,7 +52,7 @@ pub async fn connect_pool(params: &ConnectionTestRequest) -> Result<(Pool, Conn)
             let conn = pool
                 .get_conn()
                 .await
-                .map_err(|e| anyhow!("MySQL/MariaDB SSL bağlantısı başarısız: {}", e))?;
+                .map_err(|e| anyhow!("{}", tr!("MySQL/MariaDB SSL bağlantısı başarısız: {}", "MySQL/MariaDB SSL connection failed: {}", e)))?;
             Ok((pool, conn))
         }
         "prefer" => {
@@ -67,7 +67,7 @@ pub async fn connect_pool(params: &ConnectionTestRequest) -> Result<(Pool, Conn)
             let conn = pool
                 .get_conn()
                 .await
-                .map_err(|e| anyhow!("MySQL/MariaDB bağlantısı başarısız: {}", e))?;
+                .map_err(|e| anyhow!("{}", tr!("MySQL/MariaDB bağlantısı başarısız: {}", "MySQL/MariaDB connection failed: {}", e)))?;
             Ok((pool, conn))
         }
         _ => {
@@ -75,7 +75,7 @@ pub async fn connect_pool(params: &ConnectionTestRequest) -> Result<(Pool, Conn)
             let conn = pool
                 .get_conn()
                 .await
-                .map_err(|e| anyhow!("MySQL/MariaDB bağlantısı başarısız: {}", e))?;
+                .map_err(|e| anyhow!("{}", tr!("MySQL/MariaDB bağlantısı başarısız: {}", "MySQL/MariaDB connection failed: {}", e)))?;
             Ok((pool, conn))
         }
     }
@@ -94,7 +94,7 @@ pub async fn test_connection(params: &ConnectionTestRequest) -> ConnectionTestRe
             match row {
                 Ok(Some((ver, db, user))) => ConnectionTestResponse {
                     ok: true,
-                    message: "Bağlantı başarılı!".to_string(),
+                    message: tr!("Bağlantı başarılı!", "Connection successful!"),
                     version: Some(ver),
                     latency_ms,
                     database: db,
@@ -102,7 +102,7 @@ pub async fn test_connection(params: &ConnectionTestRequest) -> ConnectionTestRe
                 },
                 Ok(None) => ConnectionTestResponse {
                     ok: true,
-                    message: "Bağlantı başarılı!".to_string(),
+                    message: tr!("Bağlantı başarılı!", "Connection successful!"),
                     version: None,
                     latency_ms,
                     database: None,
@@ -110,7 +110,11 @@ pub async fn test_connection(params: &ConnectionTestRequest) -> ConnectionTestRe
                 },
                 Err(e) => ConnectionTestResponse {
                     ok: false,
-                    message: format!("Sunucu bilgisi alınamadı: {}", e),
+                    message: tr!(
+                        "Sunucu bilgisi alınamadı: {}",
+                        "Failed to retrieve server information: {}",
+                        e
+                    ),
                     version: None,
                     latency_ms,
                     database: None,
@@ -223,7 +227,7 @@ pub async fn create_database(
 ) -> Result<String> {
     let name = req.name.trim();
     if name.is_empty() {
-        return Err(anyhow!("Veritabanı adı boş olamaz."));
+        return Err(anyhow!("{}", tr!("Veritabanı adı boş olamaz.", "Database name cannot be empty.")));
     }
     let charset = req
         .encoding
@@ -280,7 +284,13 @@ pub async fn rename_database(
 
     let drop_sql = format!("DROP DATABASE {}", quote_ident(engine, old_name));
     conn.query_drop(&drop_sql).await?;
-    Ok(format!("{}; /* {} tablo taşındı */ {}", create_sql, tables.len(), drop_sql))
+    Ok(tr!(
+        "{}; /* {} tablo taşındı */ {}",
+        "{}; /* {} table(s) moved */ {}",
+        create_sql,
+        tables.len(),
+        drop_sql
+    ))
 }
 
 pub async fn drop_database(
@@ -570,7 +580,7 @@ pub async fn apply_changes(
             affected_rows: 0,
             executed_sql: statements,
             execution_ms: start.elapsed().as_millis() as u64,
-            message: "SQL önizlemesi hazırlandı.".to_string(),
+            message: tr!("SQL önizlemesi hazırlandı.", "SQL preview prepared."),
         });
     }
 
@@ -579,7 +589,7 @@ pub async fn apply_changes(
     for stmt in &statements {
         tx.query_drop(stmt)
             .await
-            .map_err(|e| anyhow!("SQL Hatası ({}): {}", stmt, e))?;
+            .map_err(|e| anyhow!("{}", tr!("SQL Hatası ({}): {}", "SQL Error ({}): {}", stmt, e)))?;
         affected += tx.affected_rows();
     }
     tx.commit().await?;
@@ -589,7 +599,11 @@ pub async fn apply_changes(
         affected_rows: affected,
         executed_sql: statements,
         execution_ms: start.elapsed().as_millis() as u64,
-        message: format!("{} satır başarıyla güncellendi.", affected),
+        message: tr!(
+            "{} satır başarıyla güncellendi.",
+            "{} row(s) updated successfully.",
+            affected
+        ),
     })
 }
 
@@ -610,7 +624,10 @@ pub async fn execute_sql(pool: &Pool, req: &SqlExecuteRequest) -> SqlExecuteResp
             ok: false,
             results: vec![],
             execution_ms: 0,
-            error: Some("Çalıştırılacak SQL sorgusu boş.".to_string()),
+            error: Some(tr!(
+                "Çalıştırılacak SQL sorgusu boş.",
+                "SQL query to execute is empty."
+            )),
         };
     }
 
@@ -654,7 +671,7 @@ pub async fn execute_sql(pool: &Pool, req: &SqlExecuteRequest) -> SqlExecuteResp
                                 columns: col_names,
                                 rows,
                                 row_count: total,
-                                command_tag: format!("{} satır", total),
+                                command_tag: tr!("{} satır", "{} rows", total),
                                 truncated,
                             });
                         }
@@ -675,7 +692,11 @@ pub async fn execute_sql(pool: &Pool, req: &SqlExecuteRequest) -> SqlExecuteResp
                         columns: vec![],
                         rows: vec![],
                         row_count: affected,
-                        command_tag: format!("Tamamlandı ({} satır etkilendi)", affected),
+                        command_tag: tr!(
+                            "Tamamlandı ({} satır etkilendi)",
+                            "Completed ({} rows affected)",
+                            affected
+                        ),
                         truncated: false,
                     });
                 }

@@ -218,7 +218,13 @@ pub async fn rename_database(drv: &ActiveDbDriver, req: &RenameDatabaseRequest) 
     let old_name = req.old_name.trim();
     let new_name = req.new_name.trim();
     if old_name.is_empty() || new_name.is_empty() {
-        return Err(anyhow!("Eski ve yeni veritabanı adı boş olamaz."));
+        return Err(anyhow!(
+            "{}",
+            tr!(
+                "Eski ve yeni veritabanı adı boş olamaz.",
+                "Old and new database names cannot be empty."
+            )
+        ));
     }
     match drv {
         ActiveDbDriver::Postgres { client, engine } => {
@@ -562,8 +568,9 @@ pub async fn export_table(drv: &ActiveDbDriver, req: &ExportRequest) -> Result<E
                 .map(|c| (c.name.clone(), format!("{} {}", c.data_type, c.udt_name)))
                 .collect();
             let quoted_cols: Vec<String> = col_names.iter().map(|c| quote_ident(engine, c)).collect();
-            let mut lines = vec![format!(
+            let mut lines = vec![tr!(
                 "-- Filli ({}) dışa aktarım: {}.{}\n-- Toplam satır: {}\n",
+                "-- Filli ({}) export: {}.{}\n-- Total rows: {}\n",
                 engine.as_str(),
                 data.schema,
                 req.table,
@@ -624,7 +631,7 @@ pub async fn import_rows(
     match req.format.to_lowercase().as_str() {
         "json" => {
             let val: Value = serde_json::from_str(&req.content)
-                .map_err(|e| anyhow!("Geçersiz JSON formatı: {}", e))?;
+                .map_err(|e| anyhow!("{}", tr!("Geçersiz JSON formatı: {}", "Invalid JSON format: {}", e)))?;
             match val {
                 Value::Array(arr) => {
                     for item in arr {
@@ -634,7 +641,13 @@ pub async fn import_rows(
                     }
                 }
                 Value::Object(map) => rows_to_insert.push(map),
-                _ => return Err(anyhow!("JSON verisi bir nesne veya nesne dizisi olmalıdır.")),
+                _ => return Err(anyhow!(
+                    "{}",
+                    tr!(
+                        "JSON verisi bir nesne veya nesne dizisi olmalıdır.",
+                        "JSON data must be an object or an array of objects."
+                    )
+                )),
             }
         }
         _ => {
@@ -658,7 +671,13 @@ pub async fn import_rows(
     }
 
     if rows_to_insert.is_empty() {
-        return Err(anyhow!("İçe aktarılacak satır bulunamadı."));
+        return Err(anyhow!(
+            "{}",
+            tr!(
+                "İçe aktarılacak satır bulunamadı.",
+                "No rows found to import."
+            )
+        ));
     }
 
     apply_changes(

@@ -1,26 +1,35 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
+  Activity,
   AlertTriangle,
   BookOpen,
   Bug,
+  CaseLower,
+  CaseUpper,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   Clock,
+  ClipboardPaste,
   Columns3,
   Copy,
   Download,
   Eraser,
+  FileDown,
   FileInput,
+  Hash,
   KeyRound,
   Loader2,
   Play,
+  Redo2,
   Save,
+  Scissors,
   Search,
   Sparkles,
   Table2,
   Terminal,
   Trash2,
+  Undo2,
   Wand2,
   Wrench,
   XCircle,
@@ -30,6 +39,7 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { api, downloadTextFile } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 import {
   analyzeSql,
   applyAllSafeFixes,
@@ -44,6 +54,7 @@ import {
   type SqlCompletionItem,
   type SqlDiagnostic,
 } from '@/lib/sqlAssistant'
+import { highlightSql, type HighlightRange } from '@/lib/sqlHighlight'
 import {
   getEngineMeta,
   type ActiveSessionInfo,
@@ -53,13 +64,14 @@ import {
   type SqlExecuteResponse,
   type TableInfo,
 } from '@/types'
-import type { ContextMenuState } from '@/components/ui/context-menu'
+import type { ContextMenuEntry, ContextMenuState } from '@/components/ui/context-menu'
 
 interface Props {
   session: ActiveSessionInfo
   tables: TableInfo[]
   history: QueryHistoryItem[]
   autoLimit: boolean
+  syntaxHighlight: boolean
   sql: string
   draftSaved: boolean
   onSqlChange: (nextSql: string, flushNow?: boolean) => void
@@ -70,90 +82,95 @@ interface Props {
   onToast: (title: string, description?: string, variant?: 'default' | 'success' | 'destructive') => void
 }
 
-function getTemplatesForEngine(engine: SqlEngine) {
+const MAX_HIGHLIGHT_CHARS = 60000
+
+function getTemplatesForEngine(engine: SqlEngine, en: boolean, t: (k: string) => string) {
+  const notes = en ? 'notes' : 'notlar'
+  const title = en ? 'title' : 'baslik'
+  const content = en ? 'content' : 'icerik'
+  const created = en ? 'created_at' : 'olusturma_tarihi'
+  const events = en ? 'events' : 'olaylar'
+  const name = en ? 'name' : 'ad'
+  const time = en ? 'event_time' : 'zaman'
+  const size = en ? 'size' : 'boyut'
+  const approxRows = en ? 'approx_rows' : 'tahmini_satir'
+  const tableCol = en ? 'table_name' : 'tablo'
+  const listTables = t('sql.tpl.listTables')
+  const sample = t('sql.tpl.sampleTable')
   switch (engine) {
     case 'sqlite':
       return [
         {
-          label: 'Tabloları Listele',
+          label: listTables,
           sql: "SELECT name, type FROM sqlite_master WHERE type IN ('table', 'view') ORDER BY name;",
         },
+        { label: t('sql.tpl.version'), sql: `SELECT sqlite_version() AS ${en ? 'version' : 'surum'};` },
         {
-          label: 'SQLite Sürümü',
-          sql: 'SELECT sqlite_version() AS surum;',
-        },
-        {
-          label: 'Örnek Tablo Oluştur',
-          sql: 'CREATE TABLE IF NOT EXISTS notlar (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  baslik TEXT NOT NULL,\n  icerik TEXT,\n  olusturma_tarihi DATETIME DEFAULT CURRENT_TIMESTAMP\n);',
+          label: sample,
+          sql: `CREATE TABLE IF NOT EXISTS ${notes} (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  ${title} TEXT NOT NULL,\n  ${content} TEXT,\n  ${created} DATETIME DEFAULT CURRENT_TIMESTAMP\n);`,
         },
       ]
     case 'mysql':
     case 'mariadb':
       return [
+        { label: listTables, sql: 'SHOW FULL TABLES;' },
+        { label: t('sql.tpl.processes'), sql: 'SHOW PROCESSLIST;' },
         {
-          label: 'Tabloları Listele',
-          sql: 'SHOW FULL TABLES;',
-        },
-        {
-          label: 'Sunucu Süreçleri',
-          sql: 'SHOW PROCESSLIST;',
-        },
-        {
-          label: 'Örnek Tablo Oluştur',
-          sql: 'CREATE TABLE IF NOT EXISTS `notlar` (\n  `id` INT AUTO_INCREMENT PRIMARY KEY,\n  `baslik` VARCHAR(255) NOT NULL,\n  `icerik` TEXT,\n  `olusturma_tarihi` DATETIME DEFAULT CURRENT_TIMESTAMP\n);',
+          label: sample,
+          sql: `CREATE TABLE IF NOT EXISTS \`${notes}\` (\n  \`id\` INT AUTO_INCREMENT PRIMARY KEY,\n  \`${title}\` VARCHAR(255) NOT NULL,\n  \`${content}\` TEXT,\n  \`${created}\` DATETIME DEFAULT CURRENT_TIMESTAMP\n);`,
         },
       ]
     case 'mssql':
       return [
         {
-          label: 'Tabloları Listele',
+          label: listTables,
           sql: 'SELECT TABLE_SCHEMA, TABLE_NAME, TABLE_TYPE FROM INFORMATION_SCHEMA.TABLES ORDER BY TABLE_SCHEMA, TABLE_NAME;',
         },
         {
-          label: 'Sunucu Sürümü',
-          sql: 'SELECT @@VERSION AS sunucu_surumu, DB_NAME() AS aktif_veritabani;',
+          label: t('sql.tpl.serverVersion'),
+          sql: `SELECT @@VERSION AS ${en ? 'server_version' : 'sunucu_surumu'}, DB_NAME() AS ${en ? 'active_database' : 'aktif_veritabani'};`,
         },
         {
-          label: 'Örnek Tablo (T-SQL)',
-          sql: "IF OBJECT_ID('dbo.notlar', 'U') IS NULL\nCREATE TABLE dbo.notlar (\n  id INT IDENTITY(1,1) PRIMARY KEY,\n  baslik NVARCHAR(255) NOT NULL,\n  icerik NVARCHAR(MAX),\n  olusturma_tarihi DATETIME2 DEFAULT GETDATE()\n);",
+          label: t('sql.tpl.sampleTableTsql'),
+          sql: `IF OBJECT_ID('dbo.${notes}', 'U') IS NULL\nCREATE TABLE dbo.${notes} (\n  id INT IDENTITY(1,1) PRIMARY KEY,\n  ${title} NVARCHAR(255) NOT NULL,\n  ${content} NVARCHAR(MAX),\n  ${created} DATETIME2 DEFAULT GETDATE()\n);`,
         },
       ]
     case 'clickhouse':
       return [
         {
-          label: 'Tabloları Listele',
+          label: listTables,
           sql: 'SELECT database, name, engine, total_rows FROM system.tables WHERE database = currentDatabase();',
         },
         {
-          label: 'Örnek Analitik Tablo',
-          sql: 'CREATE TABLE IF NOT EXISTS olaylar (\n  id UInt64,\n  ad String,\n  zaman DateTime DEFAULT now()\n) ENGINE = MergeTree() ORDER BY id;',
+          label: t('sql.tpl.sampleAnalytic'),
+          sql: `CREATE TABLE IF NOT EXISTS ${events} (\n  id UInt64,\n  ${name} String,\n  ${time} DateTime DEFAULT now()\n) ENGINE = MergeTree() ORDER BY id;`,
         },
       ]
     default:
       return [
         {
-          label: 'Tabloları Listele',
+          label: listTables,
           sql: "SELECT table_schema, table_name, table_type\nFROM information_schema.tables\nWHERE table_schema NOT IN ('pg_catalog', 'information_schema')\nORDER BY table_schema, table_name;",
         },
         {
-          label: 'Tablo Boyutları',
-          sql: 'SELECT relname AS tablo, pg_size_pretty(pg_total_relation_size(relid)) AS boyut, n_live_tup AS tahmini_satir\nFROM pg_stat_user_tables\nORDER BY pg_total_relation_size(relid) DESC;',
+          label: t('sql.tpl.tableSizes'),
+          sql: `SELECT relname AS ${tableCol}, pg_size_pretty(pg_total_relation_size(relid)) AS ${size}, n_live_tup AS ${approxRows}\nFROM pg_stat_user_tables\nORDER BY pg_total_relation_size(relid) DESC;`,
         },
         {
-          label: 'Örnek Tablo Oluştur',
-          sql: 'CREATE TABLE IF NOT EXISTS public.notlar (\n  id SERIAL PRIMARY KEY,\n  baslik TEXT NOT NULL,\n  icerik TEXT,\n  tamamlandi BOOLEAN DEFAULT FALSE,\n  olusturma_tarihi TIMESTAMPTZ DEFAULT NOW()\n);',
+          label: sample,
+          sql: `CREATE TABLE IF NOT EXISTS public.${notes} (\n  id SERIAL PRIMARY KEY,\n  ${title} TEXT NOT NULL,\n  ${content} TEXT,\n  completed BOOLEAN DEFAULT FALSE,\n  ${created} TIMESTAMPTZ DEFAULT NOW()\n);`,
         },
       ]
   }
 }
 
-const KIND_META: Record<SqlCompletionItem['kind'], { label: string; cls: string }> = {
-  table: { label: 'TABLO', cls: 'bg-blue-500/15 text-blue-500 border-blue-500/30' },
-  column: { label: 'SÜTUN', cls: 'bg-emerald-500/15 text-emerald-500 border-emerald-500/30' },
-  function: { label: 'FONKS', cls: 'bg-violet-500/15 text-violet-400 border-violet-500/30' },
-  snippet: { label: 'ŞABLON', cls: 'bg-amber-500/15 text-amber-500 border-amber-500/30' },
-  type: { label: 'TİP', cls: 'bg-cyan-500/15 text-cyan-500 border-cyan-500/30' },
-  keyword: { label: 'SQL', cls: 'bg-muted text-muted-foreground border-border' },
+const KIND_KEYS: Record<SqlCompletionItem['kind'], { key: string; cls: string }> = {
+  table: { key: 'sql.kind.table', cls: 'bg-blue-500/15 text-blue-500 border-blue-500/30' },
+  column: { key: 'sql.kind.column', cls: 'bg-emerald-500/15 text-emerald-500 border-emerald-500/30' },
+  function: { key: 'sql.kind.function', cls: 'bg-violet-500/15 text-violet-400 border-violet-500/30' },
+  snippet: { key: 'sql.kind.snippet', cls: 'bg-amber-500/15 text-amber-500 border-amber-500/30' },
+  type: { key: 'sql.kind.type', cls: 'bg-cyan-500/15 text-cyan-500 border-cyan-500/30' },
+  keyword: { key: 'sql.kind.keyword', cls: 'bg-muted text-muted-foreground border-border' },
 }
 
 export default function SqlPanel({
@@ -161,6 +178,7 @@ export default function SqlPanel({
   tables,
   history,
   autoLimit,
+  syntaxHighlight,
   sql,
   draftSaved,
   onSqlChange,
@@ -170,34 +188,33 @@ export default function SqlPanel({
   onContextMenu,
   onToast,
 }: Props) {
-  const templates = useMemo(() => getTemplatesForEngine(session.engine), [session.engine])
-  const dialectRef = useMemo(() => getDialectReference(session.engine), [session.engine])
+  const { t, lang } = useI18n()
+  const isEn = lang === 'en'
+  const templates = useMemo(() => getTemplatesForEngine(session.engine, isEn, t), [session.engine, isEn, t])
+  const dialectRef = useMemo(() => getDialectReference(session.engine, lang), [session.engine, lang])
 
   const textareaRef = useRef<HTMLTextAreaElement | null>(null)
   const gutterRef = useRef<HTMLDivElement | null>(null)
+  const preRef = useRef<HTMLPreElement | null>(null)
 
   const [running, setRunning] = useState(false)
   const [result, setResult] = useState<SqlExecuteResponse | null>(null)
   const [sideTab, setSideTab] = useState<'none' | 'assistant' | 'history'>('assistant')
   const [showDiagnostics, setShowDiagnostics] = useState(true)
 
-  // Cursor & selection tracking
   const [cursorPos, setCursorPos] = useState(0)
   const [hasSelection, setHasSelection] = useState(false)
 
-  // Live schema column cache for autocomplete & column typo detection
   const [columnsByTable, setColumnsByTable] = useState<Record<string, ColumnInfo[]>>({})
   const [loadingTables, setLoadingTables] = useState<Record<string, boolean>>({})
   const [expandedTables, setExpandedTables] = useState<Record<string, boolean>>({})
   const [schemaSearch, setSchemaSearch] = useState('')
 
-  // Autocomplete popup state
   const [completions, setCompletions] = useState<SqlCompletionItem[]>([])
   const [completionRange, setCompletionRange] = useState<{ start: number; end: number }>({ start: 0, end: 0 })
   const [completionIdx, setCompletionIdx] = useState(0)
   const [completionOpen, setCompletionOpen] = useState(false)
 
-  // Clear cached columns when database or engine changes
   useEffect(() => {
     setColumnsByTable({})
     setExpandedTables({})
@@ -205,16 +222,16 @@ export default function SqlPanel({
   }, [session.database, session.engine, session.profile_id])
 
   const fetchColumnsForTable = useCallback(
-    async (t: TableInfo) => {
-      const key = `${t.schema}.${t.name}`
+    async (tbl: TableInfo) => {
+      const key = `${tbl.schema}.${tbl.name}`
       if (columnsByTable[key] || loadingTables[key]) return
       setLoadingTables((prev) => ({ ...prev, [key]: true }))
       try {
-        const struct = await api.getTableStructure(t.schema, t.name)
+        const struct = await api.getTableStructure(tbl.schema, tbl.name)
         setColumnsByTable((prev) => ({
           ...prev,
           [key]: struct.columns,
-          [t.name]: struct.columns,
+          [tbl.name]: struct.columns,
         }))
       } catch {
         // ignore background schema fetch error
@@ -225,38 +242,28 @@ export default function SqlPanel({
     [columnsByTable, loadingTables],
   )
 
-  // Auto-prefetch columns for any tables mentioned in the user's SQL query
   useEffect(() => {
     if (!session.connected || tables.length === 0 || !sql.trim()) return
     const { referenced } = extractTableAliases(sql, session.engine, tables)
-    for (const t of referenced.slice(0, 6)) {
-      const key = `${t.schema}.${t.name}`
+    for (const tbl of referenced.slice(0, 6)) {
+      const key = `${tbl.schema}.${tbl.name}`
       if (!columnsByTable[key] && !loadingTables[key]) {
-        fetchColumnsForTable(t)
+        fetchColumnsForTable(tbl)
       }
     }
   }, [sql, session.connected, session.engine, tables, columnsByTable, loadingTables, fetchColumnsForTable])
 
-  const schemaCtx = useMemo(
-    () => ({ tables, columnsByTable }),
-    [tables, columnsByTable],
-  )
+  const schemaCtx = useMemo(() => ({ tables, columnsByTable }), [tables, columnsByTable])
 
   const runtimeError = result && !result.ok ? result.error : null
 
   const diagnostics = useMemo(
-    () => analyzeSql(sql, session.engine, schemaCtx, runtimeError),
-    [sql, session.engine, schemaCtx, runtimeError],
+    () => analyzeSql(sql, session.engine, schemaCtx, runtimeError, lang),
+    [sql, session.engine, schemaCtx, runtimeError, lang],
   )
 
-  const errorCount = useMemo(
-    () => diagnostics.filter((d) => d.severity === 'error').length,
-    [diagnostics],
-  )
-  const warningCount = useMemo(
-    () => diagnostics.filter((d) => d.severity === 'warning').length,
-    [diagnostics],
-  )
+  const errorCount = useMemo(() => diagnostics.filter((d) => d.severity === 'error').length, [diagnostics])
+  const warningCount = useMemo(() => diagnostics.filter((d) => d.severity === 'warning').length, [diagnostics])
   const fixableCount = useMemo(
     () => diagnostics.filter((d) => d.fix && d.code !== 'MISSING_WHERE').length,
     [diagnostics],
@@ -273,12 +280,22 @@ export default function SqlPanel({
     return map
   }, [diagnostics])
 
+  const highlightEnabled = syntaxHighlight && sql.length <= MAX_HIGHLIGHT_CHARS
+
+  const segments = useMemo(() => {
+    if (!highlightEnabled) return []
+    const ranges: HighlightRange[] = diagnostics
+      .filter((d) => d.code !== 'MISSING_WHERE' && d.end > d.start && !d.fromRuntime)
+      .map((d) => ({ start: d.start, end: d.end, severity: d.severity }))
+    return highlightSql(sql, session.engine, ranges)
+  }, [highlightEnabled, sql, session.engine, diagnostics])
+
   const lineCount = useMemo(() => Math.max(8, sql.split('\n').length), [sql])
   const caretLineCol = useMemo(() => getLineColAt(sql, cursorPos), [sql, cursorPos])
 
   const updateCompletions = useCallback(
     (nextSql: string, nextCursor: number, force = false) => {
-      const res = getSqlCompletions(nextSql, nextCursor, session.engine, schemaCtx, force)
+      const res = getSqlCompletions(nextSql, nextCursor, session.engine, schemaCtx, force, lang)
       if (res.items.length > 0) {
         setCompletions(res.items)
         setCompletionRange({ start: res.replaceStart, end: res.replaceEnd })
@@ -288,29 +305,45 @@ export default function SqlPanel({
         setCompletionOpen(false)
       }
     },
-    [session.engine, schemaCtx],
+    [session.engine, schemaCtx, lang],
+  )
+
+  /** Replaces a text range through the native edit stack so Ctrl+Z / Ctrl+Y keep working. */
+  const replaceRange = useCallback(
+    (start: number, end: number, text: string, selectAfter?: [number, number]) => {
+      const el = textareaRef.current
+      if (!el) return
+      el.focus()
+      el.setSelectionRange(start, end)
+      let ok = false
+      try {
+        ok = text === '' ? document.execCommand('delete') : document.execCommand('insertText', false, text)
+      } catch {
+        ok = false
+      }
+      if (!ok) {
+        onSqlChange(el.value.slice(0, start) + text + el.value.slice(end))
+      }
+      const s = selectAfter ? selectAfter[0] : start + text.length
+      const e2 = selectAfter ? selectAfter[1] : start + text.length
+      requestAnimationFrame(() => {
+        const cur = textareaRef.current
+        if (!cur) return
+        cur.setSelectionRange(s, e2)
+        setCursorPos(s)
+        setHasSelection(s !== e2)
+      })
+    },
+    [onSqlChange],
   )
 
   const applyCompletion = useCallback(
     (item: SqlCompletionItem) => {
-      const next =
-        sql.slice(0, completionRange.start) +
-        item.insertText +
-        sql.slice(completionRange.end)
-      const nextCursor =
-        completionRange.start + item.insertText.length - (item.cursorBack || 0)
-      onSqlChange(next)
+      const nextCursor = completionRange.start + item.insertText.length - (item.cursorBack || 0)
+      replaceRange(completionRange.start, completionRange.end, item.insertText, [nextCursor, nextCursor])
       setCompletionOpen(false)
-      setCursorPos(nextCursor)
-      requestAnimationFrame(() => {
-        const el = textareaRef.current
-        if (el) {
-          el.focus()
-          el.setSelectionRange(nextCursor, nextCursor)
-        }
-      })
     },
-    [sql, completionRange, onSqlChange],
+    [completionRange, replaceRange],
   )
 
   const insertAtCursor = useCallback(
@@ -318,18 +351,9 @@ export default function SqlPanel({
       const el = textareaRef.current
       const start = el ? el.selectionStart : sql.length
       const end = el ? el.selectionEnd : sql.length
-      const next = sql.slice(0, start) + snippet + sql.slice(end)
-      const nextPos = start + snippet.length
-      onSqlChange(next)
-      setCursorPos(nextPos)
-      requestAnimationFrame(() => {
-        if (el) {
-          el.focus()
-          el.setSelectionRange(nextPos, nextPos)
-        }
-      })
+      replaceRange(start, end, snippet)
     },
-    [sql, onSqlChange],
+    [sql.length, replaceRange],
   )
 
   const jumpToDiagnostic = (d: SqlDiagnostic) => {
@@ -340,9 +364,7 @@ export default function SqlPanel({
     const end = Math.max(start, Math.min(d.end, sql.length))
     el.setSelectionRange(start, end)
     setCursorPos(start)
-    // Approximate scroll to line
-    const lineHeight = 20
-    el.scrollTop = Math.max(0, (d.line - 3) * lineHeight)
+    el.scrollTop = Math.max(0, (d.line - 3) * 20)
   }
 
   const handleApplyFix = (d: SqlDiagnostic, runAfter = false) => {
@@ -350,22 +372,20 @@ export default function SqlPanel({
     const fixed = d.fix.apply(sql)
     if (fixed !== sql) {
       onSqlChange(fixed, true)
-      onToast('Düzeltme uygulandı', d.fix.label, 'success')
-      if (runAfter) {
-        handleRun(fixed)
-      }
+      onToast(t('sql.fixApplied'), d.fix.label, 'success')
+      if (runAfter) handleRun(fixed, true)
     }
   }
 
   const handleApplyAllFixes = () => {
-    const res = applyAllSafeFixes(sql, session.engine, schemaCtx, runtimeError)
+    const res = applyAllSafeFixes(sql, session.engine, schemaCtx, runtimeError, lang)
     if (res.fixedCount === 0) {
-      onToast('Otomatik düzeltilecek hata yok', 'Kodunuz temiz görünüyor.')
+      onToast(t('sql.nothingToFix'), t('sql.codeLooksClean'))
       return
     }
     onSqlChange(res.sql, true)
     onToast(
-      `${res.fixedCount} sorun otomatik düzeltildi`,
+      t('sql.fixedMany', { count: res.fixedCount }),
       res.appliedTitles.slice(0, 3).join(' • '),
       'success',
     )
@@ -373,23 +393,30 @@ export default function SqlPanel({
 
   const handleFormat = () => {
     if (!sql.trim()) return
-    const formatted = formatSql(sql, session.engine)
-    onSqlChange(formatted, true)
-    onToast('SQL biçimlendirildi', `${getEngineMeta(session.engine).shortLabel} sözdizimine göre düzenlendi.`, 'success')
+    onSqlChange(formatSql(sql, session.engine), true)
+    onToast(t('sql.formatted'), t('sql.formattedDesc', { engine: getEngineMeta(session.engine).shortLabel }), 'success')
   }
 
-  const handleRun = async (overrideSql?: string) => {
+  const getSelectedText = () => {
+    const el = textareaRef.current
+    if (!el || el.selectionStart === el.selectionEnd) return ''
+    return sql.slice(el.selectionStart, el.selectionEnd)
+  }
+
+  /**
+   * Runs the current editor content (or the selection). When `overrideSql` is given it is executed
+   * as-is WITHOUT touching the editor text (used for EXPLAIN and history shortcuts).
+   */
+  const handleRun = async (overrideSql?: string, replaceEditor = false) => {
     let textToRun = overrideSql
     if (textToRun === undefined) {
-      const el = textareaRef.current
-      if (el && el.selectionStart !== el.selectionEnd) {
-        const selected = sql.slice(el.selectionStart, el.selectionEnd).trim()
-        if (selected) textToRun = selected
-      }
+      const selected = getSelectedText().trim()
+      if (selected) textToRun = selected
     }
     const text = (textToRun ?? sql).trim()
     if (!text) return
-    onSqlChange(overrideSql ?? sql, true)
+    if (overrideSql === undefined) onSqlChange(sql, true)
+    else if (replaceEditor) onSqlChange(overrideSql, true)
     setCompletionOpen(false)
     setRunning(true)
     try {
@@ -405,13 +432,322 @@ export default function SqlPanel({
       }
       if (!res.ok) {
         setShowDiagnostics(true)
-        onToast('SQL hatası', res.error || 'Sorgu çalıştırılamadı', 'destructive')
+        onToast(t('sql.sqlError'), res.error || t('sql.queryFailed'), 'destructive')
       }
     } catch (e) {
-      onToast('Sorgu hatası', (e as Error).message, 'destructive')
+      onToast(t('sql.queryError'), (e as Error).message, 'destructive')
     } finally {
       setRunning(false)
     }
+  }
+
+  const explainQuery = () => {
+    const src = (getSelectedText().trim() || sql.trim()).replace(/;\s*$/, '')
+    if (!src) return
+    const prefix = session.engine === 'sqlite' ? 'EXPLAIN QUERY PLAN ' : 'EXPLAIN '
+    handleRun(prefix + src)
+  }
+
+  const copyText = async (text: string, toastTitle?: string) => {
+    try {
+      await navigator.clipboard.writeText(text)
+      onToast(toastTitle || t('common.copied'), undefined, 'success')
+    } catch {
+      try {
+        document.execCommand('copy')
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  const doCopy = () => {
+    const sel = getSelectedText() || sql
+    copyText(sel, t('sql.ctx.copiedSelection'))
+  }
+
+  const doCut = async () => {
+    const el = textareaRef.current
+    if (!el || el.selectionStart === el.selectionEnd) return
+    await copyText(getSelectedText(), t('sql.ctx.cutDone'))
+    replaceRange(el.selectionStart, el.selectionEnd, '')
+  }
+
+  const doPaste = async () => {
+    const el = textareaRef.current
+    if (!el) return
+    try {
+      const txt = await navigator.clipboard.readText()
+      replaceRange(el.selectionStart, el.selectionEnd, txt)
+    } catch {
+      el.focus()
+      onToast(t('sql.ctx.pasteBlocked'), t('sql.ctx.pasteBlockedDesc'))
+    }
+  }
+
+  const doSelectAll = () => {
+    const el = textareaRef.current
+    if (!el) return
+    el.focus()
+    el.select()
+    setHasSelection(el.value.length > 0)
+  }
+
+  const doUndo = () => {
+    textareaRef.current?.focus()
+    document.execCommand('undo')
+  }
+
+  const doRedo = () => {
+    textareaRef.current?.focus()
+    document.execCommand('redo')
+  }
+
+  const currentBlock = () => {
+    const el = textareaRef.current
+    const s = el ? el.selectionStart : 0
+    const e = el ? el.selectionEnd : 0
+    const blockStart = sql.lastIndexOf('\n', s - 1) + 1
+    let blockEnd = sql.indexOf('\n', e > s && sql[e - 1] === '\n' ? e - 1 : e)
+    if (blockEnd === -1) blockEnd = sql.length
+    return { blockStart, blockEnd, block: sql.slice(blockStart, blockEnd) }
+  }
+
+  const toggleComment = () => {
+    const { blockStart, blockEnd, block } = currentBlock()
+    const lines = block.split('\n')
+    const nonBlank = lines.filter((l) => l.trim())
+    const allCommented = nonBlank.length > 0 && nonBlank.every((l) => /^\s*--/.test(l))
+    const out = lines
+      .map((l) => {
+        if (!l.trim()) return l
+        return allCommented ? l.replace(/^(\s*)--\s?/, '$1') : l.replace(/^(\s*)/, '$1-- ')
+      })
+      .join('\n')
+    replaceRange(blockStart, blockEnd, out, [blockStart, blockStart + out.length])
+  }
+
+  const duplicateLine = () => {
+    const { blockEnd, block } = currentBlock()
+    replaceRange(blockEnd, blockEnd, '\n' + block)
+  }
+
+  const transformSelection = (fn: (s: string) => string) => {
+    const el = textareaRef.current
+    if (!el) return
+    const s = el.selectionStart
+    const e = el.selectionEnd
+    if (s === e) {
+      onToast(t('sql.ctx.selectFirst'), t('sql.ctx.selectFirstDesc'))
+      return
+    }
+    replaceRange(s, e, fn(sql.slice(s, e)), [s, e])
+  }
+
+  const exportSqlFile = () => {
+    downloadTextFile('filli-query.sql', sql, 'text/sql;charset=utf-8')
+  }
+
+  const genericSnippet = (kind: 'select' | 'insert' | 'update' | 'delete' | 'join' | 'cte') => {
+    const tn = isEn ? 'table_name' : 'tablo_adi'
+    const c1 = isEn ? 'column1' : 'sutun1'
+    const c2 = isEn ? 'column2' : 'sutun2'
+    const v1 = isEn ? 'value1' : 'deger1'
+    const v2 = isEn ? 'value2' : 'deger2'
+    const nv = isEn ? 'new_value' : 'yeni_deger'
+    const ot = isEn ? 'other_table' : 'diger_tablo'
+    const oid = isEn ? 'other_id' : 'diger_id'
+    switch (kind) {
+      case 'select':
+        return session.engine === 'mssql'
+          ? `SELECT TOP 100 *\nFROM ${tn}\nWHERE 1 = 1;`
+          : `SELECT *\nFROM ${tn}\nWHERE 1 = 1\nLIMIT 100;`
+      case 'insert':
+        return `INSERT INTO ${tn} (${c1}, ${c2})\nVALUES ('${v1}', '${v2}');`
+      case 'update':
+        return session.engine === 'clickhouse'
+          ? `ALTER TABLE ${tn}\nUPDATE ${c1} = '${nv}'\nWHERE id = 1;`
+          : `UPDATE ${tn}\nSET ${c1} = '${nv}'\nWHERE id = 1;`
+      case 'delete':
+        return session.engine === 'clickhouse'
+          ? `ALTER TABLE ${tn}\nDELETE WHERE id = 1;`
+          : `DELETE FROM ${tn}\nWHERE id = 1;`
+      case 'join':
+        return `INNER JOIN ${ot} ot ON ot.id = t.${oid}`
+      default:
+        return `WITH temp AS (\n  SELECT *\n  FROM ${tn}\n)\nSELECT * FROM temp;`
+    }
+  }
+
+  const openEditorContextMenu = (e: React.MouseEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    const sel = getSelectedText()
+    const hasSel = sel.length > 0
+    const canExplain = session.engine !== 'mssql'
+    const items: ContextMenuEntry[] = [
+      {
+        label: hasSel ? t('sql.ctx.runSelection') : t('sql.ctx.run'),
+        icon: <Play className="h-3.5 w-3.5" />,
+        shortcut: 'Ctrl+Enter',
+        onClick: () => handleRun(),
+      },
+      {
+        label: t('sql.ctx.explain'),
+        icon: <Activity className="h-3.5 w-3.5" />,
+        disabled: !canExplain || !sql.trim(),
+        onClick: explainQuery,
+      },
+      { separator: true },
+      { label: t('sql.ctx.undo'), icon: <Undo2 className="h-3.5 w-3.5" />, shortcut: 'Ctrl+Z', onClick: doUndo },
+      { label: t('sql.ctx.redo'), icon: <Redo2 className="h-3.5 w-3.5" />, shortcut: 'Ctrl+Y', onClick: doRedo },
+      { separator: true },
+      { label: t('sql.ctx.cut'), icon: <Scissors className="h-3.5 w-3.5" />, shortcut: 'Ctrl+X', disabled: !hasSel, onClick: doCut },
+      { label: t('sql.ctx.copy'), icon: <Copy className="h-3.5 w-3.5" />, shortcut: 'Ctrl+C', disabled: !sql, onClick: doCopy },
+      { label: t('sql.ctx.paste'), icon: <ClipboardPaste className="h-3.5 w-3.5" />, shortcut: 'Ctrl+V', onClick: doPaste },
+      { label: t('sql.ctx.selectAll'), icon: <Table2 className="h-3.5 w-3.5" />, shortcut: 'Ctrl+A', disabled: !sql, onClick: doSelectAll },
+      { separator: true },
+      {
+        label: t('sql.ctx.format'),
+        icon: <Wand2 className="h-3.5 w-3.5" />,
+        shortcut: 'Ctrl+Shift+F',
+        disabled: !sql.trim(),
+        onClick: handleFormat,
+      },
+      {
+        label: t('sql.ctx.toggleComment'),
+        icon: <Hash className="h-3.5 w-3.5" />,
+        shortcut: 'Ctrl+/',
+        disabled: !sql,
+        onClick: toggleComment,
+      },
+      {
+        label: t('sql.ctx.upper'),
+        icon: <CaseUpper className="h-3.5 w-3.5" />,
+        shortcut: 'Ctrl+Shift+U',
+        disabled: !hasSel,
+        onClick: () => transformSelection((s) => s.toUpperCase()),
+      },
+      {
+        label: t('sql.ctx.lower'),
+        icon: <CaseLower className="h-3.5 w-3.5" />,
+        disabled: !hasSel,
+        onClick: () => transformSelection((s) => s.toLowerCase()),
+      },
+      {
+        label: t('sql.ctx.duplicateLine'),
+        icon: <Copy className="h-3.5 w-3.5" />,
+        shortcut: 'Ctrl+Shift+D',
+        disabled: !sql,
+        onClick: duplicateLine,
+      },
+      { separator: true },
+      { label: t('sql.ctx.insertSelect'), icon: <FileInput className="h-3.5 w-3.5" />, onClick: () => insertAtCursor(genericSnippet('select')) },
+      { label: t('sql.ctx.insertInsert'), icon: <FileInput className="h-3.5 w-3.5" />, onClick: () => insertAtCursor(genericSnippet('insert')) },
+      { label: t('sql.ctx.insertUpdate'), icon: <FileInput className="h-3.5 w-3.5" />, onClick: () => insertAtCursor(genericSnippet('update')) },
+      { label: t('sql.ctx.insertDelete'), icon: <FileInput className="h-3.5 w-3.5" />, onClick: () => insertAtCursor(genericSnippet('delete')) },
+      { label: t('sql.ctx.insertJoin'), icon: <FileInput className="h-3.5 w-3.5" />, onClick: () => insertAtCursor(genericSnippet('join')) },
+      { label: t('sql.ctx.insertCte'), icon: <FileInput className="h-3.5 w-3.5" />, onClick: () => insertAtCursor(genericSnippet('cte')) },
+      { separator: true },
+    ]
+    if (fixableCount > 0) {
+      items.push({
+        label: t('sql.ctx.fixAll', { count: fixableCount }),
+        icon: <Wrench className="h-3.5 w-3.5" />,
+        onClick: handleApplyAllFixes,
+      })
+    }
+    items.push(
+      { label: t('sql.ctx.completion'), icon: <Sparkles className="h-3.5 w-3.5" />, shortcut: 'Ctrl+Space', onClick: () => {
+          const pos = textareaRef.current?.selectionStart ?? sql.length
+          updateCompletions(sql, pos, true)
+        } },
+      { label: t('sql.ctx.copyOneLine'), icon: <Copy className="h-3.5 w-3.5" />, disabled: !sql.trim(), onClick: () => copyText(sql.replace(/\s+/g, ' ').trim()) },
+      { label: t('sql.ctx.exportFile'), icon: <FileDown className="h-3.5 w-3.5" />, disabled: !sql.trim(), onClick: exportSqlFile },
+      {
+        label: t('sql.ctx.clear'),
+        icon: <Eraser className="h-3.5 w-3.5" />,
+        danger: true,
+        disabled: !sql,
+        onClick: () => {
+          onSqlChange('', true)
+          setResult(null)
+        },
+      },
+    )
+    onContextMenu({ x: e.clientX, y: e.clientY, title: `SQL • ${getEngineMeta(session.engine).shortLabel}`, items })
+  }
+
+  const openDiagnosticContextMenu = (e: React.MouseEvent, d: SqlDiagnostic) => {
+    e.preventDefault()
+    e.stopPropagation()
+    const items: ContextMenuEntry[] = [
+      { label: t('sql.diag.goto'), icon: <Search className="h-3.5 w-3.5" />, onClick: () => jumpToDiagnostic(d) },
+    ]
+    if (d.fix) {
+      items.push({ label: d.fix.label, icon: <Wrench className="h-3.5 w-3.5" />, onClick: () => handleApplyFix(d, false) })
+      if (d.fromRuntime) {
+        items.push({ label: t('sql.diag.fixRun'), icon: <Play className="h-3.5 w-3.5" />, onClick: () => handleApplyFix(d, true) })
+      }
+    }
+    items.push(
+      { separator: true },
+      { label: t('sql.diag.copyMessage'), icon: <Copy className="h-3.5 w-3.5" />, onClick: () => copyText(`${d.title}\n${d.message}`) },
+    )
+    onContextMenu({ x: e.clientX, y: e.clientY, title: d.code, items })
+  }
+
+  const openTableContextMenu = async (e: React.MouseEvent, tbl: TableInfo) => {
+    e.preventDefault()
+    e.stopPropagation()
+    const tKey = `${tbl.schema}.${tbl.name}`
+    let cols = columnsByTable[tKey]
+    const { clientX: x, clientY: y } = e
+    const build = (columns: ColumnInfo[]) => {
+      const snip = (kind: 'select' | 'insert' | 'update' | 'delete') =>
+        buildTableSnippet(session.engine, tbl, columns, kind, lang)
+      const items: ContextMenuEntry[] = [
+        { label: t('sql.schema.insertName'), icon: <FileInput className="h-3.5 w-3.5" />, onClick: () => insertAtCursor(qualifyTableForEngine(session.engine, tbl)) },
+        { label: t('sql.schema.insertColumns'), icon: <Columns3 className="h-3.5 w-3.5" />, disabled: columns.length === 0, onClick: () => insertAtCursor(columns.map((c) => quoteIdentForEngine(session.engine, c.name)).join(', ')) },
+        { separator: true },
+        { label: t('sql.schema.selectTpl'), icon: <FileInput className="h-3.5 w-3.5" />, onClick: () => onSqlChange(snip('select'), true) },
+        { label: t('sql.schema.insertTpl'), icon: <FileInput className="h-3.5 w-3.5" />, onClick: () => onSqlChange(snip('insert'), true) },
+        { label: t('sql.schema.updateTpl'), icon: <FileInput className="h-3.5 w-3.5" />, onClick: () => onSqlChange(snip('update'), true) },
+        { label: t('sql.schema.deleteTpl'), icon: <FileInput className="h-3.5 w-3.5" />, danger: true, onClick: () => onSqlChange(snip('delete'), true) },
+        { separator: true },
+        { label: t('sql.schema.runSelect'), icon: <Play className="h-3.5 w-3.5" />, onClick: () => { const s = snip('select'); onSqlChange(s, true); handleRun(s) } },
+        { label: t('sql.schema.copyName'), icon: <Copy className="h-3.5 w-3.5" />, onClick: () => copyText(tbl.name) },
+      ]
+      onContextMenu({ x, y, title: tbl.name, items })
+    }
+    if (!cols) {
+      try {
+        const st = await api.getTableStructure(tbl.schema, tbl.name)
+        cols = st.columns
+        setColumnsByTable((prev) => ({ ...prev, [tKey]: st.columns, [tbl.name]: st.columns }))
+      } catch {
+        cols = []
+      }
+    }
+    build(cols || [])
+  }
+
+  const openColumnContextMenu = (e: React.MouseEvent, tbl: TableInfo, c: ColumnInfo) => {
+    e.preventDefault()
+    e.stopPropagation()
+    const q = quoteIdentForEngine(session.engine, c.name)
+    onContextMenu({
+      x: e.clientX,
+      y: e.clientY,
+      title: `${tbl.name}.${c.name}`,
+      items: [
+        { label: t('sql.schema.insertColumn'), icon: <FileInput className="h-3.5 w-3.5" />, onClick: () => insertAtCursor(q) },
+        { label: t('sql.schema.insertQualified'), icon: <FileInput className="h-3.5 w-3.5" />, onClick: () => insertAtCursor(`${quoteIdentForEngine(session.engine, tbl.name)}.${q}`) },
+        { separator: true },
+        { label: t('sql.schema.copyName'), icon: <Copy className="h-3.5 w-3.5" />, onClick: () => copyText(c.name) },
+        { label: t('sql.schema.copyType'), icon: <Copy className="h-3.5 w-3.5" />, onClick: () => copyText(c.data_type) },
+      ],
+    })
   }
 
   const handleCopyJson = (columns: string[], rows: (string | null)[][]) => {
@@ -423,7 +759,7 @@ export default function SqlPanel({
       return obj
     })
     navigator.clipboard.writeText(JSON.stringify(objects, null, 2))
-    onToast('Kopyalandı', 'Sonuç JSON olarak panoya kopyalandı.', 'success')
+    onToast(t('common.copied'), t('sql.resultCopiedJson'), 'success')
   }
 
   const handleDownloadCsv = (columns: string[], rows: (string | null)[][]) => {
@@ -434,11 +770,8 @@ export default function SqlPanel({
       }
       return v
     }
-    const csv = [
-      columns.map(escape).join(','),
-      ...rows.map((r) => r.map(escape).join(',')),
-    ].join('\n')
-    downloadTextFile('filli-sorgu-sonucu.csv', csv, 'text/csv;charset=utf-8')
+    const csv = [columns.map(escape).join(','), ...rows.map((r) => r.map(escape).join(','))].join('\n')
+    downloadTextFile(isEn ? 'filli-query-result.csv' : 'filli-sorgu-sonucu.csv', csv, 'text/csv;charset=utf-8')
   }
 
   const openHistoryContextMenu = (e: React.MouseEvent, item: QueryHistoryItem) => {
@@ -447,15 +780,11 @@ export default function SqlPanel({
     onContextMenu({
       x: e.clientX,
       y: e.clientY,
-      title: `Geçmiş (${item.database})`,
+      title: t('sql.history.ctxTitle', { db: item.database }),
       items: [
+        { label: t('sql.history.load'), icon: <FileInput className="h-3.5 w-3.5" />, onClick: () => onSqlChange(item.sql, true) },
         {
-          label: 'Editöre Yükle',
-          icon: <FileInput className="h-3.5 w-3.5" />,
-          onClick: () => onSqlChange(item.sql, true),
-        },
-        {
-          label: 'Hemen Çalıştır',
+          label: t('sql.history.runNow'),
           icon: <Play className="h-3.5 w-3.5" />,
           shortcut: 'Ctrl+Enter',
           onClick: () => {
@@ -463,15 +792,7 @@ export default function SqlPanel({
             handleRun(item.sql)
           },
         },
-        {
-          label: 'SQL Sorgusunu Kopyala',
-          icon: <Copy className="h-3.5 w-3.5" />,
-          shortcut: 'Ctrl+C',
-          onClick: () => {
-            navigator.clipboard.writeText(item.sql)
-            onToast('Kopyalandı', 'SQL sorgusu panoya kopyalandı.', 'success')
-          },
-        },
+        { label: t('sql.history.copy'), icon: <Copy className="h-3.5 w-3.5" />, shortcut: 'Ctrl+C', onClick: () => copyText(item.sql, t('sql.history.copied')) },
       ],
     })
   }
@@ -479,19 +800,15 @@ export default function SqlPanel({
   const filteredTables = useMemo(() => {
     const q = schemaSearch.trim().toLowerCase()
     if (!q) return tables
-    return tables.filter(
-      (t) =>
-        t.name.toLowerCase().includes(q) ||
-        t.schema.toLowerCase().includes(q),
-    )
+    return tables.filter((tbl) => tbl.name.toLowerCase().includes(q) || tbl.schema.toLowerCase().includes(q))
   }, [tables, schemaSearch])
 
   if (!session.connected) {
     return (
       <div className="flex h-full flex-col items-center justify-center p-6 text-center space-y-3">
         <Terminal className="h-10 w-10 text-muted-foreground" />
-        <h3 className="font-semibold">SQL çalıştırmak için önce bir sunucuya bağlanın</h3>
-        <Button onClick={onGoToConnections}>Bağlantılara Git</Button>
+        <h3 className="font-semibold">{t('sql.connectFirst')}</h3>
+        <Button onClick={onGoToConnections}>{t('sql.goToConnections')}</Button>
       </div>
     )
   }
@@ -503,40 +820,34 @@ export default function SqlPanel({
       {/* Top Toolbar */}
       <div className="flex h-14 items-center px-4 border-b shrink-0 gap-2 flex-wrap">
         <Terminal className="h-5 w-5 text-primary shrink-0" />
-        <h2 className="font-semibold">SQL Editörü</h2>
+        <h2 className="font-semibold">{t('sql.title')}</h2>
         <Badge variant="outline" style={{ borderColor: meta.badgeColor }}>
           {meta.shortLabel}
         </Badge>
         <Badge variant="secondary" className="font-mono-code text-xs max-w-[160px] truncate">
           {session.database}
         </Badge>
-        <span
-          className="hidden xl:inline-flex items-center gap-1 text-[11px] text-muted-foreground"
-          title="Yazdığınız SQL otomatik olarak fili_data içinde saklanır ve sayfa geçişlerinde kaybolmaz."
-        >
+        <span className="hidden xl:inline-flex items-center gap-1 text-[11px] text-muted-foreground" title={t('sql.draftHint')}>
           <Save className="h-3 w-3 text-emerald-500" />
-          {draftSaved ? 'Taslak kaydedildi' : 'Kaydediliyor...'}
+          {draftSaved ? t('sql.draftSaved') : t('sql.draftSaving')}
         </span>
 
         <div className="ml-auto flex items-center gap-1.5">
-          {/* Live Debug Status Button */}
           <Button
             variant={errorCount > 0 ? 'destructive' : warningCount > 0 ? 'outline' : 'ghost'}
             size="sm"
-            className={`h-8 text-xs ${
-              warningCount > 0 && errorCount === 0
-                ? 'border-amber-500/50 text-amber-500 hover:bg-amber-500/10'
-                : ''
-            }`}
+            className={`h-8 text-xs ${warningCount > 0 && errorCount === 0 ? 'border-amber-500/50 text-amber-500 hover:bg-amber-500/10' : ''}`}
             onClick={() => setShowDiagnostics((v) => !v)}
-            title="Hata Ayıklama ve Sözdizimi Analizi Panelini Aç/Kapat"
+            title={t('sql.debugToggle')}
           >
             <Bug className="h-3.5 w-3.5 mr-1.5" />
             {errorCount > 0
-              ? `${errorCount} Hata${warningCount > 0 ? `, ${warningCount} Uyarı` : ''}`
+              ? warningCount > 0
+                ? t('sql.errorsAndWarnings', { errors: errorCount, warnings: warningCount })
+                : t('sql.errorsCount', { count: errorCount })
               : warningCount > 0
-                ? `${warningCount} Uyarı`
-                : 'Hata Yok'}
+                ? t('sql.warningsCount', { count: warningCount })
+                : t('sql.noErrors')}
           </Button>
 
           {fixableCount > 0 && (
@@ -545,22 +856,16 @@ export default function SqlPanel({
               size="sm"
               className="h-8 text-xs bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/40 hover:bg-amber-500/25"
               onClick={handleApplyAllFixes}
-              title="Tespit edilen tüm güvenli sözdizimi ve SQL dili hatalarını tek tıkla düzelt"
+              title={t('sql.fixAllHint')}
             >
               <Wrench className="h-3.5 w-3.5 mr-1.5" />
-              Tümünü Düzelt ({fixableCount})
+              {t('sql.fixAll', { count: fixableCount })}
             </Button>
           )}
 
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-8 text-xs"
-            onClick={handleFormat}
-            title="SQL kodunu düzenle / biçimlendir (Ctrl+Shift+F)"
-          >
+          <Button variant="outline" size="sm" className="h-8 text-xs" onClick={handleFormat} title={t('sql.formatHint')}>
             <Wand2 className="h-3.5 w-3.5 mr-1" />
-            Formatla
+            {t('sql.format')}
           </Button>
 
           <Button
@@ -568,10 +873,10 @@ export default function SqlPanel({
             size="sm"
             className="h-8 text-xs"
             onClick={() => setSideTab(sideTab === 'assistant' ? 'none' : 'assistant')}
-            title="Şema & SQL Yazma Yardımcısı"
+            title={t('sql.assistantHint')}
           >
             <BookOpen className="h-3.5 w-3.5 mr-1.5" />
-            Yardımcı
+            {t('sql.assistant')}
           </Button>
 
           <Button
@@ -581,31 +886,22 @@ export default function SqlPanel({
             onClick={() => setSideTab(sideTab === 'history' ? 'none' : 'history')}
           >
             <Clock className="h-3.5 w-3.5 mr-1.5" />
-            Geçmiş ({history.length})
+            {t('sql.history.title', { count: history.length })}
           </Button>
 
-          <Button
-            size="sm"
-            className="h-8"
-            onClick={() => handleRun()}
-            disabled={running}
-          >
-            {running ? (
-              <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
-            ) : (
-              <Play className="h-3.5 w-3.5 mr-1.5" />
-            )}
-            {hasSelection ? 'Seçiliyi Çalıştır' : 'Çalıştır (Ctrl+Enter)'}
+          <Button size="sm" className="h-8" onClick={() => handleRun()} disabled={running}>
+            {running ? <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" /> : <Play className="h-3.5 w-3.5 mr-1.5" />}
+            {hasSelection ? t('sql.runSelection') : t('sql.run')}
           </Button>
         </div>
       </div>
 
       <div className="flex-1 flex min-h-0">
         <div className="flex-1 flex flex-col min-w-0">
-          {/* Engine Templates Strip */}
+          {/* Templates strip */}
           <div className="flex items-center gap-1.5 px-4 py-1.5 border-b bg-muted/20 overflow-x-auto shrink-0">
             <Sparkles className="h-3.5 w-3.5 text-muted-foreground shrink-0 mr-1" />
-            <span className="text-[11px] text-muted-foreground shrink-0">{meta.shortLabel} Şablonları:</span>
+            <span className="text-[11px] text-muted-foreground shrink-0">{t('sql.templates', { engine: meta.shortLabel })}</span>
             {templates.map((tpl) => (
               <Button
                 key={tpl.label}
@@ -630,9 +926,9 @@ export default function SqlPanel({
                   updateCompletions(sql, pos, true)
                   textareaRef.current?.focus()
                 }}
-                title="Otomatik Tamamlama Önerilerini Göster (Ctrl+Space)"
+                title={t('sql.completionHint')}
               >
-                Tamamlama (Ctrl+Space)
+                {t('sql.completion')}
               </Button>
               {sql.length > 0 && (
                 <Button
@@ -645,19 +941,18 @@ export default function SqlPanel({
                     setCompletionOpen(false)
                     textareaRef.current?.focus()
                   }}
-                  title="Editörü temizle"
+                  title={t('sql.clearHint')}
                 >
                   <Eraser className="h-3 w-3 mr-1" />
-                  Temizle
+                  {t('sql.clear')}
                 </Button>
               )}
             </div>
           </div>
 
-          {/* Smart Code Editor with Line Gutter + IntelliSense Popup */}
+          {/* Editor with syntax highlighting overlay */}
           <div className="border-b shrink-0 bg-card/50 relative">
             <div className="flex relative min-h-[175px] max-h-[300px]">
-              {/* Line Numbers & Error Gutter */}
               <div
                 ref={gutterRef}
                 aria-hidden="true"
@@ -685,104 +980,136 @@ export default function SqlPanel({
                 })}
               </div>
 
-              {/* Editor Textarea */}
-              <textarea
-                ref={textareaRef}
-                value={sql}
-                onChange={(e) => {
-                  const val = e.target.value
-                  const pos = e.target.selectionStart
-                  onSqlChange(val)
-                  setCursorPos(pos)
-                  setHasSelection(e.target.selectionStart !== e.target.selectionEnd)
-                  updateCompletions(val, pos, false)
-                }}
-                onScroll={(e) => {
-                  if (gutterRef.current) {
-                    gutterRef.current.scrollTop = e.currentTarget.scrollTop
-                  }
-                }}
-                onSelect={(e) => {
-                  setCursorPos(e.currentTarget.selectionStart)
-                  setHasSelection(e.currentTarget.selectionStart !== e.currentTarget.selectionEnd)
-                }}
-                onBlur={() => {
-                  onSqlChange(sql, true)
-                  // Delay closing so clicks on popup items register
-                  setTimeout(() => setCompletionOpen(false), 180)
-                }}
-                onKeyDown={(e) => {
-                  // Autocomplete keyboard navigation
-                  if (completionOpen && completions.length > 0) {
-                    if (e.key === 'ArrowDown') {
+              <div className="relative flex-1 min-w-0">
+                {highlightEnabled && (
+                  <pre
+                    ref={preRef}
+                    aria-hidden="true"
+                    className="absolute inset-0 m-0 overflow-hidden whitespace-pre px-3 py-2.5 pr-5 pb-5 font-mono-code text-xs leading-5 pointer-events-none"
+                    style={{ tabSize: 2 }}
+                  >
+                    {segments.map((seg, i) => (
+                      <span
+                        key={i}
+                        className={`sql-tok-${seg.cat}${seg.underline ? ` sql-squiggle-${seg.underline}` : ''}`}
+                      >
+                        {seg.text}
+                      </span>
+                    ))}
+                    {'\n'}
+                  </pre>
+                )}
+                <textarea
+                  ref={textareaRef}
+                  value={sql}
+                  wrap="off"
+                  onChange={(e) => {
+                    const val = e.target.value
+                    const pos = e.target.selectionStart
+                    onSqlChange(val)
+                    setCursorPos(pos)
+                    setHasSelection(e.target.selectionStart !== e.target.selectionEnd)
+                    updateCompletions(val, pos, false)
+                  }}
+                  onScroll={(e) => {
+                    const el = e.currentTarget
+                    if (gutterRef.current) gutterRef.current.scrollTop = el.scrollTop
+                    if (preRef.current) {
+                      preRef.current.scrollTop = el.scrollTop
+                      preRef.current.scrollLeft = el.scrollLeft
+                    }
+                  }}
+                  onSelect={(e) => {
+                    setCursorPos(e.currentTarget.selectionStart)
+                    setHasSelection(e.currentTarget.selectionStart !== e.currentTarget.selectionEnd)
+                  }}
+                  onContextMenu={openEditorContextMenu}
+                  onBlur={() => {
+                    onSqlChange(sql, true)
+                    setTimeout(() => setCompletionOpen(false), 180)
+                  }}
+                  onKeyDown={(e) => {
+                    if (completionOpen && completions.length > 0) {
+                      if (e.key === 'ArrowDown') {
+                        e.preventDefault()
+                        setCompletionIdx((i) => (i + 1) % completions.length)
+                        return
+                      }
+                      if (e.key === 'ArrowUp') {
+                        e.preventDefault()
+                        setCompletionIdx((i) => (i - 1 + completions.length) % completions.length)
+                        return
+                      }
+                      if (e.key === 'Tab' || (e.key === 'Enter' && !e.ctrlKey && !e.metaKey)) {
+                        e.preventDefault()
+                        applyCompletion(completions[completionIdx])
+                        return
+                      }
+                      if (e.key === 'Escape') {
+                        e.preventDefault()
+                        setCompletionOpen(false)
+                        return
+                      }
+                    }
+
+                    if (e.ctrlKey && e.code === 'Space') {
                       e.preventDefault()
-                      setCompletionIdx((i) => (i + 1) % completions.length)
+                      updateCompletions(sql, e.currentTarget.selectionStart, true)
                       return
                     }
-                    if (e.key === 'ArrowUp') {
+                    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
                       e.preventDefault()
-                      setCompletionIdx((i) => (i - 1 + completions.length) % completions.length)
+                      handleRun()
                       return
                     }
-                    if (e.key === 'Tab' || (e.key === 'Enter' && !e.ctrlKey && !e.metaKey)) {
+                    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
                       e.preventDefault()
-                      applyCompletion(completions[completionIdx])
+                      handleFormat()
                       return
                     }
-                    if (e.key === 'Escape') {
+                    if ((e.ctrlKey || e.metaKey) && e.key === '/') {
                       e.preventDefault()
-                      setCompletionOpen(false)
+                      e.stopPropagation()
+                      toggleComment()
                       return
                     }
-                  }
+                    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'u') {
+                      e.preventDefault()
+                      transformSelection((s) => s.toUpperCase())
+                      return
+                    }
+                    if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'd') {
+                      e.preventDefault()
+                      duplicateLine()
+                      return
+                    }
+                    if (e.key === 'Tab' && !completionOpen) {
+                      e.preventDefault()
+                      insertAtCursor('  ')
+                    }
+                  }}
+                  placeholder={t('sql.placeholder', { engine: meta.label })}
+                  className={`block w-full min-h-[175px] max-h-[300px] px-3 py-2.5 pr-5 font-mono-code text-xs leading-5 focus:outline-none resize-y whitespace-pre overflow-auto ${
+                    highlightEnabled ? 'sql-editor-textarea relative z-10' : 'sql-editor-plain bg-transparent'
+                  }`}
+                  style={{ tabSize: 2 }}
+                  spellCheck={false}
+                />
+              </div>
 
-                  // Ctrl+Space -> manual IntelliSense trigger
-                  if (e.ctrlKey && e.code === 'Space') {
-                    e.preventDefault()
-                    const pos = e.currentTarget.selectionStart
-                    updateCompletions(sql, pos, true)
-                    return
-                  }
-
-                  // Ctrl+Enter -> run SQL
-                  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-                    e.preventDefault()
-                    handleRun()
-                    return
-                  }
-
-                  // Ctrl+Shift+F -> format SQL
-                  if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
-                    e.preventDefault()
-                    handleFormat()
-                    return
-                  }
-
-                  // Tab -> indent with 2 spaces when autocomplete is closed
-                  if (e.key === 'Tab' && !completionOpen) {
-                    e.preventDefault()
-                    insertAtCursor('  ')
-                  }
-                }}
-                placeholder={`${meta.label} sorgunuzu buraya yazın... (Öneriler: Ctrl+Space • Çalıştır: Ctrl+Enter • Yazdıklarınız otomatik kaydedilir)`}
-                className="flex-1 w-full min-h-[175px] max-h-[300px] bg-transparent px-3 py-2.5 font-mono-code text-xs leading-5 focus:outline-none resize-y"
-                spellCheck={false}
-              />
-
-              {/* Floating Autocomplete / IntelliSense Popup */}
               {completionOpen && completions.length > 0 && (
                 <div
-                  className="absolute left-14 top-10 z-30 w-[400px] max-w-[85%] rounded-lg border bg-popover text-popover-foreground shadow-xl overflow-hidden"
+                  className="absolute left-14 top-10 z-30 w-[400px] max-w-[85%] rounded-xl border bg-popover text-popover-foreground shadow-xl overflow-hidden"
                   onMouseDown={(e) => e.preventDefault()}
                 >
                   <div className="flex items-center justify-between px-2.5 py-1.5 border-b bg-muted/40 text-[10px] text-muted-foreground">
-                    <span>SQL Yazma Yardımcısı ({meta.shortLabel})</span>
-                    <span>↑↓ Seç • Tab/Enter Ekle • Esc Kapat</span>
+                    <span>{t('sql.completionTitle', { engine: meta.shortLabel })}</span>
+                    <span>{t('sql.completionKeys')}</span>
                   </div>
                   <div className="max-h-56 overflow-y-auto py-1">
                     {completions.map((item, idx) => {
                       const active = idx === completionIdx
-                      const km = KIND_META[item.kind]
+                      const km = KIND_KEYS[item.kind]
                       return (
                         <button
                           key={`${item.kind}-${item.label}-${idx}`}
@@ -793,15 +1120,11 @@ export default function SqlPanel({
                             active ? 'bg-accent text-accent-foreground' : 'hover:bg-accent/50'
                           }`}
                         >
-                          <span
-                            className={`text-[9px] font-semibold px-1.5 py-0.5 rounded border shrink-0 font-mono-code ${km.cls}`}
-                          >
-                            {km.label}
+                          <span className={`text-[9px] font-semibold px-1.5 py-0.5 rounded border shrink-0 font-mono-code ${km.cls}`}>
+                            {t(km.key)}
                           </span>
                           <span className="font-mono-code font-medium truncate">{item.label}</span>
-                          <span className="ml-auto text-[10px] text-muted-foreground truncate max-w-[160px]">
-                            {item.detail}
-                          </span>
+                          <span className="ml-auto text-[10px] text-muted-foreground truncate max-w-[160px]">{item.detail}</span>
                         </button>
                       )
                     })}
@@ -810,42 +1133,35 @@ export default function SqlPanel({
               )}
             </div>
 
-            {/* Editor Status Bar */}
             <div className="flex items-center justify-between px-3 py-1 border-t bg-muted/20 text-[10px] text-muted-foreground font-mono-code">
               <div className="flex items-center gap-3">
-                <span>
-                  Satır {caretLineCol.line}, Sütun {caretLineCol.col}
-                </span>
-                <span>{sql.length} karakter</span>
-                {hasSelection && <span className="text-primary font-semibold">Seçim aktif</span>}
+                <span>{t('sql.status.lineCol', { line: caretLineCol.line, col: caretLineCol.col })}</span>
+                <span>{t('sql.status.chars', { count: sql.length })}</span>
+                {hasSelection && <span className="text-primary font-semibold">{t('sql.status.selection')}</span>}
+                {syntaxHighlight && sql.length > MAX_HIGHLIGHT_CHARS && (
+                  <span className="text-amber-500">{t('sql.status.highlightOff')}</span>
+                )}
               </div>
               <div className="flex items-center gap-3">
-                <span className="hidden sm:inline">Ctrl+Space: Tamamlama</span>
-                <span className="hidden md:inline">Ctrl+Shift+F: Formatla</span>
-                <span>Ctrl+Enter: Çalıştır</span>
+                <span className="hidden sm:inline">{t('sql.status.rightClick')}</span>
+                <span className="hidden md:inline">Ctrl+Space</span>
+                <span>Ctrl+Enter</span>
               </div>
             </div>
           </div>
 
-          {/* Live SQL Debugger & Auto-Fix Panel */}
+          {/* Debugger panel */}
           {showDiagnostics && diagnostics.length > 0 && (
             <div className="border-b bg-muted/15 max-h-44 overflow-y-auto shrink-0">
               <div className="flex items-center justify-between px-3 py-1.5 border-b bg-muted/30 sticky top-0 z-10">
                 <div className="flex items-center gap-2 text-xs font-medium">
                   <Bug className="h-3.5 w-3.5 text-primary" />
-                  <span>
-                    SQL Hata Ayıklayıcı ({meta.label}) — {diagnostics.length} bulgu
-                  </span>
+                  <span>{t('sql.diag.title', { engine: meta.label, count: diagnostics.length })}</span>
                 </div>
                 {fixableCount > 0 && (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    className="h-6 px-2 text-[11px]"
-                    onClick={handleApplyAllFixes}
-                  >
+                  <Button size="sm" variant="secondary" className="h-6 px-2 text-[11px]" onClick={handleApplyAllFixes}>
                     <Wrench className="h-3 w-3 mr-1" />
-                    Tümünü Otomatik Düzelt ({fixableCount})
+                    {t('sql.diag.fixAll', { count: fixableCount })}
                   </Button>
                 )}
               </div>
@@ -853,6 +1169,7 @@ export default function SqlPanel({
                 {diagnostics.map((d) => (
                   <div
                     key={d.id}
+                    onContextMenu={(e) => openDiagnosticContextMenu(e, d)}
                     className="px-3 py-2 flex items-start gap-2.5 text-xs hover:bg-accent/30 transition-colors"
                   >
                     {d.severity === 'error' ? (
@@ -860,20 +1177,15 @@ export default function SqlPanel({
                     ) : (
                       <AlertTriangle className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
                     )}
-                    <button
-                      type="button"
-                      onClick={() => jumpToDiagnostic(d)}
-                      className="text-left min-w-0 flex-1"
-                      title="Hatalı satıra git"
-                    >
+                    <button type="button" onClick={() => jumpToDiagnostic(d)} className="text-left min-w-0 flex-1" title={t('sql.diag.goto')}>
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-semibold">{d.title}</span>
                         <Badge variant="outline" className="text-[10px] px-1.5 py-0 font-mono-code">
-                          Satır {d.line}:{d.col}
+                          {t('sql.diag.lineCol', { line: d.line, col: d.col })}
                         </Badge>
                         {d.fromRuntime && (
                           <Badge variant="destructive" className="text-[10px] px-1.5 py-0">
-                            Sunucu Hatası
+                            {t('sql.diag.serverError')}
                           </Badge>
                         )}
                       </div>
@@ -881,24 +1193,14 @@ export default function SqlPanel({
                     </button>
                     {d.fix && (
                       <div className="flex items-center gap-1 shrink-0">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-6 px-2 text-[11px] border-primary/40 hover:bg-primary/10"
-                          onClick={() => handleApplyFix(d, false)}
-                        >
+                        <Button size="sm" variant="outline" className="h-6 px-2 text-[11px] border-primary/40 hover:bg-primary/10" onClick={() => handleApplyFix(d, false)}>
                           <Wrench className="h-3 w-3 mr-1" />
-                          Düzelt
+                          {t('sql.diag.fix')}
                         </Button>
                         {d.fromRuntime && (
-                          <Button
-                            size="sm"
-                            variant="default"
-                            className="h-6 px-2 text-[11px]"
-                            onClick={() => handleApplyFix(d, true)}
-                          >
+                          <Button size="sm" variant="default" className="h-6 px-2 text-[11px]" onClick={() => handleApplyFix(d, true)}>
                             <Play className="h-3 w-3 mr-1" />
-                            Düzelt & Çalıştır
+                            {t('sql.diag.fixRun')}
                           </Button>
                         )}
                       </div>
@@ -909,39 +1211,29 @@ export default function SqlPanel({
             </div>
           )}
 
-          {/* Query Results Area */}
+          {/* Results */}
           <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
             {!result ? (
               <div className="flex-1 flex flex-col items-center justify-center text-sm text-muted-foreground gap-1.5 p-4 text-center">
-                <p>Sonuçları görmek için yukarıdan bir {meta.label} sorgusu çalıştırın.</p>
-                <p className="text-xs opacity-75">
-                  İpucu: Tablo veya sütun adlarını otomatik tamamlamak için <code className="bg-muted px-1 rounded">Ctrl+Space</code> kullanın; yazdığınız kod sayfa değişimlerinde korunur.
-                </p>
+                <p>{t('sql.result.empty', { engine: meta.label })}</p>
+                <p className="text-xs opacity-75">{t('sql.result.emptyTip')}</p>
               </div>
             ) : !result.ok ? (
               <div className="p-4 overflow-y-auto">
                 <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-4 flex items-start gap-3">
                   <XCircle className="h-5 w-5 text-destructive shrink-0 mt-0.5" />
                   <div className="min-w-0 flex-1">
-                    <h4 className="font-semibold text-sm text-destructive">Sorgu Hatası ({result.execution_ms} ms)</h4>
-                    <pre className="text-xs font-mono-code mt-1 whitespace-pre-wrap break-words text-foreground">
-                      {result.error}
-                    </pre>
+                    <h4 className="font-semibold text-sm text-destructive">{t('sql.result.errorTitle', { ms: result.execution_ms })}</h4>
+                    <pre className="text-xs font-mono-code mt-1 whitespace-pre-wrap break-words text-foreground">{result.error}</pre>
                     {diagnostics.some((d) => d.fix) && (
                       <div className="mt-3 flex items-center gap-2 flex-wrap">
                         {diagnostics
                           .filter((d) => d.fix)
                           .slice(0, 2)
                           .map((d) => (
-                            <Button
-                              key={d.id}
-                              size="sm"
-                              variant="default"
-                              className="h-7 text-xs"
-                              onClick={() => handleApplyFix(d, true)}
-                            >
+                            <Button key={d.id} size="sm" variant="default" className="h-7 text-xs" onClick={() => handleApplyFix(d, true)}>
                               <Wrench className="h-3.5 w-3.5 mr-1.5" />
-                              {d.fix!.label} ve Tekrar Çalıştır
+                              {t('sql.result.fixAndRun', { fix: d.fix!.label })}
                             </Button>
                           ))}
                       </div>
@@ -954,10 +1246,7 @@ export default function SqlPanel({
                 <div className="space-y-4">
                   <div className="flex items-center gap-2 text-xs text-muted-foreground">
                     <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-                    <span>
-                      {result.results.length} ifade başarıyla çalıştırıldı • Süre:{' '}
-                      <strong className="text-foreground">{result.execution_ms} ms</strong>
-                    </span>
+                    <span>{t('sql.result.success', { count: result.results.length, ms: result.execution_ms })}</span>
                   </div>
 
                   {result.results.map((stmt, idx) => (
@@ -965,32 +1254,22 @@ export default function SqlPanel({
                       <div className="flex items-center justify-between px-3 py-2 bg-muted/40 border-b text-xs">
                         <div className="flex items-center gap-2">
                           <Badge variant={stmt.kind === 'rows' ? 'secondary' : 'success'} className="text-[10px]">
-                            {stmt.kind === 'rows' ? 'SONUÇ' : 'KOMUT'}
+                            {stmt.kind === 'rows' ? t('sql.result.kindRows') : t('sql.result.kindCommand')}
                           </Badge>
                           <span className="font-medium">{stmt.command_tag}</span>
                           {stmt.truncated && (
                             <Badge variant="warning" className="text-[10px]">
-                              İlk {stmt.rows.length} satır gösteriliyor
+                              {t('sql.result.truncated', { count: stmt.rows.length })}
                             </Badge>
                           )}
                         </div>
                         {stmt.kind === 'rows' && stmt.columns.length > 0 && (
                           <div className="flex items-center gap-1">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="h-6 px-2 text-xs"
-                              onClick={() => handleCopyJson(stmt.columns, stmt.rows)}
-                            >
+                            <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => handleCopyJson(stmt.columns, stmt.rows)}>
                               <Copy className="h-3 w-3 mr-1" />
                               JSON
                             </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="h-6 px-2 text-xs"
-                              onClick={() => handleDownloadCsv(stmt.columns, stmt.rows)}
-                            >
+                            <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => handleDownloadCsv(stmt.columns, stmt.rows)}>
                               <Download className="h-3 w-3 mr-1" />
                               CSV
                             </Button>
@@ -1002,12 +1281,27 @@ export default function SqlPanel({
                           <table className="w-full text-xs border-collapse">
                             <thead className="bg-muted/60 sticky top-0 z-10">
                               <tr>
-                                <th className="px-2 py-1.5 text-left font-mono-code text-[10px] text-muted-foreground border-b border-r w-10">
-                                  #
-                                </th>
+                                <th className="px-2 py-1.5 text-left font-mono-code text-[10px] text-muted-foreground border-b border-r w-10">#</th>
                                 {stmt.columns.map((col, ci) => (
                                   <th
                                     key={ci}
+                                    onContextMenu={(e) => {
+                                      e.preventDefault()
+                                      onContextMenu({
+                                        x: e.clientX,
+                                        y: e.clientY,
+                                        title: col,
+                                        items: [
+                                          { label: t('sql.result.copyColumnName'), icon: <Copy className="h-3.5 w-3.5" />, onClick: () => copyText(col) },
+                                          {
+                                            label: t('sql.result.copyColumnValues'),
+                                            icon: <Copy className="h-3.5 w-3.5" />,
+                                            onClick: () => copyText(stmt.rows.map((r) => r[ci] ?? '').join('\n')),
+                                          },
+                                          { label: t('sql.result.insertColumn'), icon: <FileInput className="h-3.5 w-3.5" />, onClick: () => insertAtCursor(quoteIdentForEngine(session.engine, col)) },
+                                        ],
+                                      })
+                                    }}
                                     className="px-3 py-1.5 text-left font-semibold font-mono-code border-b border-r whitespace-nowrap"
                                   >
                                     {col}
@@ -1018,26 +1312,30 @@ export default function SqlPanel({
                             <tbody>
                               {stmt.rows.map((row, ri) => (
                                 <tr key={ri} className="hover:bg-accent/40 border-b last:border-b-0">
-                                  <td className="px-2 py-1 text-[10px] text-muted-foreground font-mono-code border-r bg-muted/20">
-                                    {ri + 1}
-                                  </td>
+                                  <td className="px-2 py-1 text-[10px] text-muted-foreground font-mono-code border-r bg-muted/20">{ri + 1}</td>
                                   {row.map((cell, ci) => (
                                     <td
                                       key={ci}
                                       onContextMenu={(e) => {
                                         e.preventDefault()
+                                        const rowObj: Record<string, string | null> = {}
+                                        stmt.columns.forEach((c, i) => {
+                                          rowObj[c] = row[i]
+                                        })
                                         onContextMenu({
                                           x: e.clientX,
                                           y: e.clientY,
                                           title: stmt.columns[ci],
                                           items: [
+                                            { label: t('sql.result.copyCell'), icon: <Copy className="h-3.5 w-3.5" />, onClick: () => copyText(cell ?? '', t('sql.result.cellCopied')) },
+                                            { label: t('sql.result.copyRowJson'), icon: <Copy className="h-3.5 w-3.5" />, onClick: () => copyText(JSON.stringify(rowObj, null, 2)) },
+                                            { label: t('sql.result.copyRowCsv'), icon: <Copy className="h-3.5 w-3.5" />, onClick: () => copyText(row.map((v) => (v ?? '')).join(',')) },
+                                            { separator: true },
                                             {
-                                              label: 'Hücre Değerini Kopyala',
-                                              icon: <Copy className="h-3.5 w-3.5" />,
-                                              onClick: () => {
-                                                navigator.clipboard.writeText(cell ?? '')
-                                                onToast('Kopyalandı', 'Hücre kopyalandı.', 'success')
-                                              },
+                                              label: t('sql.result.filterByValue'),
+                                              icon: <FileInput className="h-3.5 w-3.5" />,
+                                              disabled: cell === null,
+                                              onClick: () => insertAtCursor(`${quoteIdentForEngine(session.engine, stmt.columns[ci])} = '${(cell ?? '').replace(/'/g, "''")}'`),
                                             },
                                           ],
                                         })
@@ -1045,11 +1343,7 @@ export default function SqlPanel({
                                       className="px-3 py-1.5 border-r font-mono-code max-w-[320px] truncate"
                                       title={cell ?? 'NULL'}
                                     >
-                                      {cell === null ? (
-                                        <span className="italic text-muted-foreground/70">NULL</span>
-                                      ) : (
-                                        cell
-                                      )}
+                                      {cell === null ? <span className="italic text-muted-foreground/70">NULL</span> : cell}
                                     </td>
                                   ))}
                                 </tr>
@@ -1066,64 +1360,46 @@ export default function SqlPanel({
           </div>
         </div>
 
-        {/* Right Side Panel: Schema & Writing Assistant OR History */}
+        {/* Right side panel */}
         {sideTab !== 'none' && (
           <div className="w-80 border-l bg-muted/10 flex flex-col shrink-0">
             <div className="flex items-center border-b px-2 py-1.5 gap-1">
-              <Button
-                variant={sideTab === 'assistant' ? 'secondary' : 'ghost'}
-                size="sm"
-                className="h-7 text-xs flex-1"
-                onClick={() => setSideTab('assistant')}
-              >
+              <Button variant={sideTab === 'assistant' ? 'secondary' : 'ghost'} size="sm" className="h-7 text-xs flex-1" onClick={() => setSideTab('assistant')}>
                 <BookOpen className="h-3.5 w-3.5 mr-1.5" />
-                Şema & Yardım
+                {t('sql.side.schemaHelp')}
               </Button>
-              <Button
-                variant={sideTab === 'history' ? 'secondary' : 'ghost'}
-                size="sm"
-                className="h-7 text-xs flex-1"
-                onClick={() => setSideTab('history')}
-              >
+              <Button variant={sideTab === 'history' ? 'secondary' : 'ghost'} size="sm" className="h-7 text-xs flex-1" onClick={() => setSideTab('history')}>
                 <Clock className="h-3.5 w-3.5 mr-1.5" />
-                Geçmiş ({history.length})
+                {t('sql.history.title', { count: history.length })}
               </Button>
             </div>
 
             {sideTab === 'assistant' ? (
               <ScrollArea className="flex-1">
                 <div className="p-2.5 space-y-3">
-                  {/* Live Schema Browser (Click to Insert) */}
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-semibold text-muted-foreground flex items-center gap-1">
                         <Table2 className="h-3.5 w-3.5" />
-                        Tablolar & Sütunlar ({tables.length})
+                        {t('sql.side.tablesColumns', { count: tables.length })}
                       </span>
-                      <span className="text-[10px] text-muted-foreground">Tıkla: Ekle</span>
+                      <span className="text-[10px] text-muted-foreground">{t('sql.side.clickToInsert')}</span>
                     </div>
                     <div className="relative">
                       <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2 top-2" />
-                      <Input
-                        value={schemaSearch}
-                        onChange={(e) => setSchemaSearch(e.target.value)}
-                        placeholder="Tablo ara..."
-                        className="h-7 pl-7 text-xs"
-                      />
+                      <Input value={schemaSearch} onChange={(e) => setSchemaSearch(e.target.value)} placeholder={t('sql.side.searchTable')} className="h-7 pl-7 text-xs" />
                     </div>
                     {filteredTables.length === 0 ? (
-                      <p className="text-[11px] text-muted-foreground text-center py-2">
-                        Eşleşen tablo yok.
-                      </p>
+                      <p className="text-[11px] text-muted-foreground text-center py-2">{t('sql.side.noMatch')}</p>
                     ) : (
                       <div className="space-y-1 max-h-64 overflow-y-auto pr-0.5">
-                        {filteredTables.slice(0, 40).map((t) => {
-                          const tKey = `${t.schema}.${t.name}`
+                        {filteredTables.slice(0, 40).map((tbl) => {
+                          const tKey = `${tbl.schema}.${tbl.name}`
                           const expanded = !!expandedTables[tKey]
                           const cols = columnsByTable[tKey] || []
                           const isLoading = !!loadingTables[tKey]
                           return (
-                            <div key={tKey} className="rounded-md border bg-card/80 overflow-hidden">
+                            <div key={tKey} className="rounded-md border bg-card/80 overflow-hidden" onContextMenu={(e) => openTableContextMenu(e, tbl)}>
                               <div className="flex items-center gap-1 px-1.5 py-1 hover:bg-accent/50">
                                 <button
                                   type="button"
@@ -1131,25 +1407,19 @@ export default function SqlPanel({
                                   onClick={() => {
                                     const next = !expanded
                                     setExpandedTables((prev) => ({ ...prev, [tKey]: next }))
-                                    if (next && !columnsByTable[tKey]) {
-                                      fetchColumnsForTable(t)
-                                    }
+                                    if (next && !columnsByTable[tKey]) fetchColumnsForTable(tbl)
                                   }}
-                                  title="Sütunları göster"
+                                  title={t('sql.side.showColumns')}
                                 >
-                                  {expanded ? (
-                                    <ChevronDown className="h-3.5 w-3.5" />
-                                  ) : (
-                                    <ChevronRight className="h-3.5 w-3.5" />
-                                  )}
+                                  {expanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
                                 </button>
                                 <button
                                   type="button"
                                   className="flex-1 text-left font-mono-code text-[11px] font-medium truncate hover:text-primary"
-                                  onClick={() => insertAtCursor(qualifyTableForEngine(session.engine, t))}
-                                  title="Tablo adını editöre ekle"
+                                  onClick={() => insertAtCursor(qualifyTableForEngine(session.engine, tbl))}
+                                  title={t('sql.side.insertTableName')}
                                 >
-                                  {t.name}
+                                  {tbl.name}
                                 </button>
                                 <div className="flex items-center gap-0.5 shrink-0">
                                   {(['select', 'insert', 'update'] as const).map((kind) => (
@@ -1160,27 +1430,17 @@ export default function SqlPanel({
                                         let loadedCols = columnsByTable[tKey]
                                         if (!loadedCols) {
                                           try {
-                                            const st = await api.getTableStructure(t.schema, t.name)
+                                            const st = await api.getTableStructure(tbl.schema, tbl.name)
                                             loadedCols = st.columns
-                                            setColumnsByTable((prev) => ({
-                                              ...prev,
-                                              [tKey]: st.columns,
-                                              [t.name]: st.columns,
-                                            }))
+                                            setColumnsByTable((prev) => ({ ...prev, [tKey]: st.columns, [tbl.name]: st.columns }))
                                           } catch {
                                             loadedCols = []
                                           }
                                         }
-                                        const snippet = buildTableSnippet(
-                                          session.engine,
-                                          t,
-                                          loadedCols || [],
-                                          kind,
-                                        )
-                                        onSqlChange(snippet, true)
+                                        onSqlChange(buildTableSnippet(session.engine, tbl, loadedCols || [], kind, lang), true)
                                       }}
                                       className="text-[9px] font-mono-code px-1 py-0.5 rounded bg-muted hover:bg-primary hover:text-primary-foreground uppercase"
-                                      title={`${t.name} için ${kind.toUpperCase()} sorgusu oluştur`}
+                                      title={t('sql.side.buildQuery', { table: tbl.name, kind: kind.toUpperCase() })}
                                     >
                                       {kind.slice(0, 3)}
                                     </button>
@@ -1192,28 +1452,23 @@ export default function SqlPanel({
                                   {isLoading ? (
                                     <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground py-1">
                                       <Loader2 className="h-3 w-3 animate-spin" />
-                                      Sütunlar yükleniyor...
+                                      {t('sql.side.loadingColumns')}
                                     </div>
                                   ) : cols.length === 0 ? (
-                                    <p className="text-[10px] text-muted-foreground py-0.5">Sütun bilgisi yok</p>
+                                    <p className="text-[10px] text-muted-foreground py-0.5">{t('sql.side.noColumnInfo')}</p>
                                   ) : (
                                     cols.map((c) => (
                                       <button
                                         key={c.name}
                                         type="button"
                                         onClick={() => insertAtCursor(quoteIdentForEngine(session.engine, c.name))}
+                                        onContextMenu={(e) => openColumnContextMenu(e, tbl, c)}
                                         className="w-full flex items-center gap-1.5 px-1 py-0.5 rounded hover:bg-accent text-left text-[11px]"
-                                        title={`Editöre ekle: ${c.name} (${c.data_type})`}
+                                        title={t('sql.side.insertColumnTitle', { name: c.name, type: c.data_type })}
                                       >
-                                        {c.is_primary_key ? (
-                                          <KeyRound className="h-3 w-3 text-amber-500 shrink-0" />
-                                        ) : (
-                                          <Columns3 className="h-3 w-3 text-muted-foreground shrink-0" />
-                                        )}
+                                        {c.is_primary_key ? <KeyRound className="h-3 w-3 text-amber-500 shrink-0" /> : <Columns3 className="h-3 w-3 text-muted-foreground shrink-0" />}
                                         <span className="font-mono-code truncate">{c.name}</span>
-                                        <span className="ml-auto text-[10px] text-muted-foreground font-mono-code truncate max-w-[90px]">
-                                          {c.data_type}
-                                        </span>
+                                        <span className="ml-auto text-[10px] text-muted-foreground font-mono-code truncate max-w-[90px]">{c.data_type}</span>
                                       </button>
                                     ))
                                   )}
@@ -1226,35 +1481,26 @@ export default function SqlPanel({
                     )}
                   </div>
 
-                  {/* Active SQL Dialect Quick Reference */}
                   <div className="rounded-lg border bg-card p-2.5 space-y-2 text-[11px]">
                     <div className="flex items-center justify-between">
                       <span className="font-semibold flex items-center gap-1.5">
                         <Sparkles className="h-3.5 w-3.5 text-primary" />
-                        {dialectRef.label} Söz Dizimi Rehberi
+                        {t('sql.side.guideTitle', { engine: dialectRef.label })}
                       </span>
                     </div>
                     <div className="space-y-1 font-mono-code text-[10px]">
-                      <div className="flex justify-between gap-2">
-                        <span className="text-muted-foreground font-sans">Tırnak:</span>
-                        <span className="truncate">{dialectRef.identQuote}</span>
-                      </div>
-                      <div className="flex justify-between gap-2">
-                        <span className="text-muted-foreground font-sans">Sayfalama:</span>
-                        <span className="truncate">{dialectRef.pagination}</span>
-                      </div>
-                      <div className="flex justify-between gap-2">
-                        <span className="text-muted-foreground font-sans">Otomatik ID:</span>
-                        <span className="truncate">{dialectRef.autoIncrement}</span>
-                      </div>
-                      <div className="flex justify-between gap-2">
-                        <span className="text-muted-foreground font-sans">Şu An:</span>
-                        <span className="truncate">{dialectRef.currentTime}</span>
-                      </div>
-                      <div className="flex justify-between gap-2">
-                        <span className="text-muted-foreground font-sans">NULL Alternatif:</span>
-                        <span className="truncate">{dialectRef.nullCoalesce}</span>
-                      </div>
+                      {[
+                        [t('sql.side.guide.quote'), dialectRef.identQuote],
+                        [t('sql.side.guide.paging'), dialectRef.pagination],
+                        [t('sql.side.guide.autoId'), dialectRef.autoIncrement],
+                        [t('sql.side.guide.now'), dialectRef.currentTime],
+                        [t('sql.side.guide.nullAlt'), dialectRef.nullCoalesce],
+                      ].map(([k, v]) => (
+                        <div key={k} className="flex justify-between gap-2">
+                          <span className="text-muted-foreground font-sans">{k}</span>
+                          <span className="truncate">{v}</span>
+                        </div>
+                      ))}
                     </div>
                     <ul className="space-y-1 pt-1 border-t text-[10px] text-muted-foreground list-disc pl-3.5">
                       {dialectRef.tips.map((tip, idx) => (
@@ -1267,13 +1513,13 @@ export default function SqlPanel({
             ) : (
               <>
                 <div className="flex items-center justify-between px-3 py-1.5 border-b">
-                  <span className="text-[11px] font-medium text-muted-foreground">Sorgu Geçmişi (Sağ tık)</span>
+                  <span className="text-[11px] font-medium text-muted-foreground">{t('sql.history.heading')}</span>
                   {history.length > 0 && (
                     <Button
                       variant="ghost"
                       size="icon"
                       className="h-6 w-6"
-                      title="Geçmişi Temizle"
+                      title={t('sql.history.clear')}
                       onClick={async () => {
                         await api.clearHistory()
                         await onRefreshHistory()
@@ -1285,7 +1531,7 @@ export default function SqlPanel({
                 </div>
                 <ScrollArea className="flex-1 p-2">
                   {history.length === 0 ? (
-                    <p className="text-xs text-muted-foreground p-2 text-center">Henüz sorgu geçmişi yok.</p>
+                    <p className="text-xs text-muted-foreground p-2 text-center">{t('sql.history.empty')}</p>
                   ) : (
                     <div className="space-y-1.5">
                       {history.map((item) => (
@@ -1305,12 +1551,10 @@ export default function SqlPanel({
                               {getEngineMeta(item.engine).shortLabel} • {item.database}
                             </span>
                             <span className={`text-[10px] font-medium ${item.ok ? 'text-emerald-500' : 'text-destructive'}`}>
-                              {item.ok ? `${item.execution_ms}ms` : 'Hata'}
+                              {item.ok ? `${item.execution_ms}ms` : t('sql.history.failed')}
                             </span>
                           </div>
-                          <p className="text-[11px] font-mono-code line-clamp-2 break-all text-foreground">
-                            {item.sql}
-                          </p>
+                          <p className="text-[11px] font-mono-code line-clamp-2 break-all text-foreground">{item.sql}</p>
                         </button>
                       ))}
                     </div>

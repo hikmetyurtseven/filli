@@ -264,7 +264,11 @@ pub fn build_row_where(
         }
     }
     Err(anyhow!(
-        "Satırı benzersiz tanımlayacak PRIMARY KEY bulunamadı. Lütfen tabloya birincil anahtar (PRIMARY KEY) ekleyin."
+        "{}",
+        tr!(
+            "Satırı benzersiz tanımlayacak PRIMARY KEY bulunamadı. Lütfen tabloya birincil anahtar (PRIMARY KEY) ekleyin.",
+            "No PRIMARY KEY found to uniquely identify the row. Please add a primary key (PRIMARY KEY) to the table."
+        )
     ))
 }
 
@@ -425,10 +429,10 @@ fn adapt_default_expr(engine: SqlEngine, def: &str) -> String {
 pub fn build_create_table_sql(engine: SqlEngine, req: &CreateTableRequest) -> Result<String> {
     let table_name = req.table_name.trim();
     if table_name.is_empty() {
-        return Err(anyhow!("Tablo adı boş olamaz."));
+        return Err(anyhow!("{}", tr!("Tablo adı boş olamaz.", "Table name cannot be empty.")));
     }
     if req.columns.is_empty() {
-        return Err(anyhow!("En az bir sütun eklemelisiniz."));
+        return Err(anyhow!("{}", tr!("En az bir sütun eklemelisiniz.", "You must add at least one column.")));
     }
     let fq = qualify_table(engine, &req.schema, table_name);
     let mut defs = Vec::new();
@@ -438,7 +442,7 @@ pub fn build_create_table_sql(engine: SqlEngine, req: &CreateTableRequest) -> Re
     for col in &req.columns {
         let cname = col.name.trim();
         if cname.is_empty() {
-            return Err(anyhow!("Sütun adı boş olamaz."));
+            return Err(anyhow!("{}", tr!("Sütun adı boş olamaz.", "Column name cannot be empty.")));
         }
         let (mapped_type, auto_inc) = map_column_type(engine, &col.data_type, col.is_primary_key);
 
@@ -537,7 +541,7 @@ pub fn build_create_table_sql(engine: SqlEngine, req: &CreateTableRequest) -> Re
 pub fn parse_connection_url(raw: &str) -> Result<ParseUrlResponse> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
-        return Err(anyhow!("Bağlantı URL'si boş olamaz."));
+        return Err(anyhow!("{}", tr!("Bağlantı URL'si boş olamaz.", "Connection URL cannot be empty.")));
     }
 
     // Handle direct SQLite paths like `sqlite:///path/to/file.db`, `sqlite:file.db`, or `C:\...\app.db`
@@ -564,7 +568,8 @@ pub fn parse_connection_url(raw: &str) -> Result<ParseUrlResponse> {
         });
     }
 
-    let parsed = url::Url::parse(trimmed).map_err(|e| anyhow!("Geçersiz bağlantı URL'si: {}", e))?;
+    let parsed = url::Url::parse(trimmed)
+        .map_err(|e| anyhow!("{}", tr!("Geçersiz bağlantı URL'si: {}", "Invalid connection URL: {}", e)))?;
     let engine = match parsed.scheme().to_lowercase().as_str() {
         "postgres" | "postgresql" => {
             if parsed.port() == Some(26257) {
@@ -580,15 +585,25 @@ pub fn parse_connection_url(raw: &str) -> Result<ParseUrlResponse> {
         "clickhouse" | "http" | "https" => SqlEngine::Clickhouse,
         other => {
             return Err(anyhow!(
-                "Desteklenmeyen URL şeması: '{}'. (postgres://, mysql://, mariadb://, mssql://, sqlite://, clickhouse://, cockroachdb:// kullanın)",
-                other
+                "{}",
+                tr!(
+                    "Desteklenmeyen URL şeması: '{}'. (postgres://, mysql://, mariadb://, mssql://, sqlite://, clickhouse://, cockroachdb:// kullanın)",
+                    "Unsupported URL scheme: '{}'. (Use postgres://, mysql://, mariadb://, mssql://, sqlite://, clickhouse://, or cockroachdb://)",
+                    other
+                )
             ))
         }
     };
 
     let host = parsed
         .host_str()
-        .ok_or_else(|| anyhow!("URL içinde sunucu adresi (host) bulunamadı."))?
+        .ok_or_else(|| anyhow!(
+            "{}",
+            tr!(
+                "URL içinde sunucu adresi (host) bulunamadı.",
+                "No host address found in URL."
+            )
+        ))?
         .to_string();
     let port = parsed.port().unwrap_or_else(|| engine.default_port());
     let username = url_decode(parsed.username());

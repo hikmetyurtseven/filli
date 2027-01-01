@@ -27,6 +27,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { api } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 import { getEngineMeta, type ActiveSessionInfo, type DatabaseInfo } from '@/types'
 import type { ContextMenuState } from '@/components/ui/context-menu'
 
@@ -57,6 +58,7 @@ export default function DatabasesPanel({
   onContextMenu,
   onToast,
 }: Props) {
+  const { t } = useI18n()
   const [search, setSearch] = useState('')
   const [createOpen, setCreateOpen] = useState(false)
   const [newName, setNewName] = useState('')
@@ -92,9 +94,9 @@ export default function DatabasesPanel({
   }, [databases, search])
 
   const previewSql = useMemo(() => {
-    const n = newName.trim() || 'yeni_veritabani'
+    const n = newName.trim() || t('db.defaultName')
     if (session.engine === 'sqlite') {
-      return `-- SQLite dosyası: fili_data/databases/${n.endsWith('.db') ? n : `${n}.db`}`
+      return t('db.sqliteFilePreview', { file: n.endsWith('.db') ? n : `${n}.db` })
     }
     if (session.engine === 'mysql' || session.engine === 'mariadb') {
       return `CREATE DATABASE \`${n}\` CHARACTER SET utf8mb4;`
@@ -110,11 +112,11 @@ export default function DatabasesPanel({
     if (encoding.trim()) opts.push(`ENCODING = '${encoding.trim()}'`)
     if (template.trim() && session.engine === 'postgres') opts.push(`TEMPLATE = "${template.trim()}"`)
     return `CREATE DATABASE "${n}"${opts.length ? ` WITH ${opts.join(' ')}` : ''};`
-  }, [newName, owner, encoding, template, session.engine])
+  }, [newName, owner, encoding, template, session.engine, t])
 
   const handleCreate = async () => {
     if (!newName.trim()) {
-      onToast('Eksik bilgi', 'Veritabanı adı boş olamaz.', 'destructive')
+      onToast(t('db.toastMissingInfo'), t('db.toastNameEmpty'), 'destructive')
       return
     }
     setCreating(true)
@@ -126,13 +128,13 @@ export default function DatabasesPanel({
         owner: owner.trim() || undefined,
         comment: comment.trim() || undefined,
       })
-      onToast('Veritabanı oluşturuldu', res.message, 'success')
+      onToast(t('db.toastCreated'), res.message, 'success')
       setCreateOpen(false)
       setNewName('')
       setComment('')
       await onRefresh()
     } catch (e) {
-      onToast('Oluşturulamadı', (e as Error).message, 'destructive')
+      onToast(t('db.toastCreateFailed'), (e as Error).message, 'destructive')
     } finally {
       setCreating(false)
     }
@@ -143,11 +145,11 @@ export default function DatabasesPanel({
     setRenaming(true)
     try {
       const res = await api.renameDatabase(renameTarget.name, renameValue.trim())
-      onToast('Adı güncellendi', res.message, 'success')
+      onToast(t('db.toastRenamed'), res.message, 'success')
       setRenameTarget(null)
       await onRefresh()
     } catch (e) {
-      onToast('Yeniden adlandırılamadı', (e as Error).message, 'destructive')
+      onToast(t('db.toastRenameFailed'), (e as Error).message, 'destructive')
     } finally {
       setRenaming(false)
     }
@@ -156,18 +158,18 @@ export default function DatabasesPanel({
   const handleDrop = async () => {
     if (!dropTarget) return
     if (dropConfirmText.trim() !== dropTarget.name) {
-      onToast('Onay eşleşmiyor', 'Silmek için veritabanı adını tam olarak yazın.', 'destructive')
+      onToast(t('db.toastConfirmMismatch'), t('db.toastTypeExactName'), 'destructive')
       return
     }
     setDropping(true)
     try {
       const res = await api.dropDatabase(dropTarget.name, dropForce)
-      onToast('Veritabanı silindi', res.message, 'success')
+      onToast(t('db.toastDropped'), res.message, 'success')
       setDropTarget(null)
       setDropConfirmText('')
       await onRefresh()
     } catch (e) {
-      onToast('Silinemedi', (e as Error).message, 'destructive')
+      onToast(t('db.toastDropFailed'), (e as Error).message, 'destructive')
     } finally {
       setDropping(false)
     }
@@ -184,26 +186,26 @@ export default function DatabasesPanel({
       title: db.name,
       items: [
         {
-          label: isCurrent ? 'Tabloları Görüntüle' : 'Bu Veritabanına Geç',
+          label: isCurrent ? t('db.ctxViewTables') : t('db.ctxSwitchTo'),
           icon: isCurrent ? <Table2 className="h-3.5 w-3.5" /> : <ArrowRight className="h-3.5 w-3.5" />,
           shortcut: 'Enter',
           disabled: db.is_template && !isCurrent,
           onClick: () => (isCurrent ? onGoToTables() : onSwitchDatabase(db.name)),
         },
         {
-          label: 'SQL Editöründe Aç',
+          label: t('db.ctxOpenSql'),
           icon: <Terminal className="h-3.5 w-3.5" />,
           shortcut: 'Ctrl+4',
           onClick: async () => {
             if (!isCurrent && !db.is_template) {
               await onSwitchDatabase(db.name)
             }
-            onOpenSql(`-- Aktif Veritabanı: ${db.name}\nSELECT 1;`)
+            onOpenSql(t('db.sqlActiveDbComment', { name: db.name }))
           },
         },
         { separator: true },
         {
-          label: 'Veritabanı Adını Düzenle',
+          label: t('db.renameTitle'),
           icon: <Pencil className="h-3.5 w-3.5" />,
           shortcut: 'F2',
           disabled: isProtected || (isCurrent && session.engine !== 'sqlite'),
@@ -213,29 +215,29 @@ export default function DatabasesPanel({
           },
         },
         {
-          label: 'Adı Kopyala',
+          label: t('db.ctxCopyName'),
           icon: <Copy className="h-3.5 w-3.5" />,
           shortcut: 'Ctrl+C',
           onClick: () => {
             navigator.clipboard.writeText(db.name)
-            onToast('Kopyalandı', `${db.name} panoya kopyalandı.`, 'success')
+            onToast(t('common.copied'), t('db.toastNameCopied', { name: db.name }), 'success')
           },
         },
         {
-          label: 'Yeni Veritabanı Oluştur',
+          label: t('db.ctxCreateNew'),
           icon: <Plus className="h-3.5 w-3.5" />,
           shortcut: 'Ctrl+N',
           onClick: () => setCreateOpen(true),
         },
         {
-          label: 'Listeyi Yenile',
+          label: t('db.ctxRefreshList'),
           icon: <RefreshCw className="h-3.5 w-3.5" />,
           shortcut: 'F5',
           onClick: () => onRefresh(),
         },
         { separator: true },
         {
-          label: 'Veritabanını Sil',
+          label: t('db.dropTitle'),
           icon: <Trash2 className="h-3.5 w-3.5" />,
           shortcut: 'Del',
           danger: true,
@@ -253,11 +255,11 @@ export default function DatabasesPanel({
     return (
       <div className="flex h-full flex-col items-center justify-center p-6 text-center space-y-3">
         <Database className="h-10 w-10 text-muted-foreground" />
-        <h3 className="font-semibold">Veritabanlarını görmek için önce bağlanın</h3>
+        <h3 className="font-semibold">{t('db.emptyTitle')}</h3>
         <p className="text-sm text-muted-foreground max-w-sm">
-          Bağlantılar panelinden herhangi bir SQL sunucusuna veya SQLite dosyasına bağlandıktan sonra veritabanlarını yönetebilirsiniz.
+          {t('db.emptyDesc')}
         </p>
-        <Button onClick={onGoToConnections}>Bağlantılara Git</Button>
+        <Button onClick={onGoToConnections}>{t('db.goToConnections')}</Button>
       </div>
     )
   }
@@ -268,24 +270,24 @@ export default function DatabasesPanel({
     <div className="flex h-full flex-col">
       <div className="flex h-14 items-center px-4 border-b shrink-0 gap-3">
         <Database className="h-5 w-5 text-primary" />
-        <h2 className="font-semibold">Veritabanları</h2>
+        <h2 className="font-semibold">{t('db.title')}</h2>
         <Badge variant="outline" style={{ borderColor: engineMeta.badgeColor }}>
           {engineMeta.shortLabel}
         </Badge>
-        <Badge variant="secondary" className="text-xs">{databases.length} adet</Badge>
+        <Badge variant="secondary" className="text-xs">{t('db.countBadge', { count: databases.length })}</Badge>
         <div className="ml-auto flex items-center gap-2">
           <Input
-            placeholder="Veritabanı ara..."
+            placeholder={t('db.searchPlaceholder')}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="h-8 w-52 text-xs"
           />
-          <Button variant="outline" size="icon" className="h-8 w-8" onClick={onRefresh} title="Yenile (F5)">
+          <Button variant="outline" size="icon" className="h-8 w-8" onClick={onRefresh} title={t('db.refreshTitle')}>
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
           </Button>
           <Button size="sm" className="h-8" onClick={() => setCreateOpen(true)}>
             <Plus className="h-4 w-4 mr-1.5" />
-            Yeni Veritabanı
+            {t('db.newButton')}
           </Button>
         </div>
       </div>
@@ -293,7 +295,7 @@ export default function DatabasesPanel({
       <ScrollArea className="flex-1 p-4">
         <div className="max-w-5xl space-y-2.5">
           <p className="text-xs text-muted-foreground mb-1">
-            İpucu: Veritabanına çift tıklayarak geçiş yapabilir, <strong>sağ tıklayarak</strong> yeniden adlandırma, silme ve SQL kısayollarına erişebilirsiniz.
+            {t('db.tipBefore')} <strong>{t('db.tipBold')}</strong> {t('db.tipAfter')}
           </p>
           {filtered.map((db) => {
             const isCurrent = session.database === db.name
@@ -317,18 +319,18 @@ export default function DatabasesPanel({
                   <div className="min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <h3 className="font-semibold text-sm font-mono-code truncate">{db.name}</h3>
-                      {isCurrent && <Badge variant="success">Aktif</Badge>}
-                      {db.is_template && <Badge variant="outline">Sistem / Şablon</Badge>}
+                      {isCurrent && <Badge variant="success">{t('db.badgeActive')}</Badge>}
+                      {db.is_template && <Badge variant="outline">{t('db.badgeSystemTemplate')}</Badge>}
                     </div>
                     <div className="flex items-center gap-4 mt-1.5 text-xs text-muted-foreground flex-wrap">
-                      <span>Sahip: <strong className="text-foreground font-normal">{db.owner}</strong></span>
-                      <span>Kodlama: <strong className="text-foreground font-normal">{db.encoding}</strong></span>
+                      <span>{t('db.labelOwner')} <strong className="text-foreground font-normal">{db.owner}</strong></span>
+                      <span>{t('db.labelEncoding')} <strong className="text-foreground font-normal">{db.encoding}</strong></span>
                       <span className="inline-flex items-center gap-1">
                         <HardDrive className="h-3 w-3" /> {db.size_pretty}
                       </span>
                       {session.engine === 'postgres' && (
                         <span className="inline-flex items-center gap-1">
-                          <Users className="h-3 w-3" /> {db.active_connections} bağlantı
+                          <Users className="h-3 w-3" /> {t(db.active_connections === 1 ? 'db.activeConnOne' : 'db.activeConnMany', { count: db.active_connections })}
                         </span>
                       )}
                     </div>
@@ -338,7 +340,7 @@ export default function DatabasesPanel({
                 <div className="flex items-center gap-1.5 shrink-0" onClick={(e) => e.stopPropagation()}>
                   {!isCurrent && !db.is_template && (
                     <Button size="sm" variant="secondary" className="h-8 text-xs" onClick={() => onSwitchDatabase(db.name)}>
-                      Geçiş Yap
+                      {t('db.switchButton')}
                       <ArrowRight className="h-3.5 w-3.5 ml-1" />
                     </Button>
                   )}
@@ -348,7 +350,7 @@ export default function DatabasesPanel({
                         size="icon"
                         variant="ghost"
                         className="h-8 w-8"
-                        title="Adını Düzenle (F2)"
+                        title={t('db.renameIconTitle')}
                         onClick={() => {
                           setRenameTarget(db)
                           setRenameValue(db.name)
@@ -360,7 +362,7 @@ export default function DatabasesPanel({
                         size="icon"
                         variant="ghost"
                         className="h-8 w-8 text-destructive hover:text-destructive"
-                        title="Veritabanını Sil (Del)"
+                        title={t('db.dropIconTitle')}
                         onClick={() => {
                           setDropTarget(db)
                           setDropConfirmText('')
@@ -381,16 +383,16 @@ export default function DatabasesPanel({
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>Yeni Veritabanı Oluştur ({engineMeta.label})</DialogTitle>
+            <DialogTitle>{t('db.createDialogTitle', { engine: engineMeta.label })}</DialogTitle>
             <DialogDescription>
-              SQL yazmadan saniyeler içinde yeni bir veritabanı oluşturun.
+              {t('db.createDialogDesc')}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div>
-              <Label className="text-xs">Veritabanı Adı *</Label>
+              <Label className="text-xs">{t('db.fieldName')}</Label>
               <Input
-                placeholder={session.engine === 'sqlite' ? 'ornek_proje.db' : 'ornek_proje_db'}
+                placeholder={session.engine === 'sqlite' ? t('db.namePlaceholderSqlite') : t('db.namePlaceholder')}
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 className="mt-1 font-mono-code h-9"
@@ -401,31 +403,31 @@ export default function DatabasesPanel({
               <>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <Label className="text-xs">Karakter Kodlaması</Label>
+                    <Label className="text-xs">{t('db.fieldEncoding')}</Label>
                     <select
                       className="mt-1 w-full h-9 px-3 py-1 text-sm bg-background border border-input rounded-md"
                       value={encoding}
                       onChange={(e) => setEncoding(e.target.value)}
                     >
-                      <option value="UTF8">UTF8 (Önerilen)</option>
+                      <option value="UTF8">{t('db.encodingUtf8Recommended')}</option>
                       <option value="SQL_ASCII">SQL_ASCII</option>
                       <option value="LATIN1">LATIN1</option>
                     </select>
                   </div>
                   <div>
-                    <Label className="text-xs">Şablon (Template)</Label>
+                    <Label className="text-xs">{t('db.fieldTemplate')}</Label>
                     <select
                       className="mt-1 w-full h-9 px-3 py-1 text-sm bg-background border border-input rounded-md"
                       value={template}
                       onChange={(e) => setTemplate(e.target.value)}
                     >
-                      <option value="template0">template0 (Temiz)</option>
+                      <option value="template0">{t('db.template0Clean')}</option>
                       <option value="template1">template1</option>
                     </select>
                   </div>
                 </div>
                 <div>
-                  <Label className="text-xs">Sahip / Owner (İsteğe Bağlı)</Label>
+                  <Label className="text-xs">{t('db.fieldOwnerOptional')}</Label>
                   <Input
                     placeholder={session.username || 'postgres'}
                     value={owner}
@@ -436,15 +438,15 @@ export default function DatabasesPanel({
               </>
             )}
             <div className="rounded-md bg-muted/60 p-3 border">
-              <p className="text-[11px] font-medium text-muted-foreground mb-1">Oluşturulacak SQL Önizlemesi</p>
+              <p className="text-[11px] font-medium text-muted-foreground mb-1">{t('db.sqlPreviewLabel')}</p>
               <code className="text-xs font-mono-code break-all">{previewSql}</code>
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setCreateOpen(false)}>İptal</Button>
+            <Button variant="outline" onClick={() => setCreateOpen(false)}>{t('common.cancel')}</Button>
             <Button onClick={handleCreate} disabled={creating}>
               {creating && <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />}
-              Oluştur
+              {t('common.create')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -454,9 +456,9 @@ export default function DatabasesPanel({
       <Dialog open={!!renameTarget} onOpenChange={(o) => !o && setRenameTarget(null)}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Veritabanı Adını Düzenle</DialogTitle>
+            <DialogTitle>{t('db.renameTitle')}</DialogTitle>
             <DialogDescription>
-              <strong className="font-mono-code text-foreground">{renameTarget?.name}</strong> için yeni ad girin:
+              {t('db.renameDescBefore')}<strong className="font-mono-code text-foreground">{renameTarget?.name}</strong>{t('db.renameDescAfter')}
             </DialogDescription>
           </DialogHeader>
           <Input
@@ -469,10 +471,10 @@ export default function DatabasesPanel({
             }}
           />
           <DialogFooter>
-            <Button variant="outline" onClick={() => setRenameTarget(null)}>İptal</Button>
+            <Button variant="outline" onClick={() => setRenameTarget(null)}>{t('common.cancel')}</Button>
             <Button onClick={handleRename} disabled={renaming || !renameValue.trim()}>
               {renaming && <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />}
-              Kaydet
+              {t('common.save')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -482,9 +484,9 @@ export default function DatabasesPanel({
       <Dialog open={!!dropTarget} onOpenChange={(o) => !o && setDropTarget(null)}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle className="text-destructive">Veritabanını Sil</DialogTitle>
+            <DialogTitle className="text-destructive">{t('db.dropTitle')}</DialogTitle>
             <DialogDescription>
-              Bu işlem geri alınamaz! <strong className="text-foreground font-mono-code">{dropTarget?.name}</strong> veritabanı ve içindeki tüm tablolar kalıcı olarak silinecek.
+              {t('db.dropDescBefore')}<strong className="text-foreground font-mono-code">{dropTarget?.name}</strong>{t('db.dropDescAfter')}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
@@ -495,12 +497,12 @@ export default function DatabasesPanel({
                   checked={dropForce}
                   onChange={(e) => setDropForce(e.target.checked)}
                 />
-                Aktif bağlantıları zorla sonlandır
+                {t('db.dropForceLabel')}
               </label>
             )}
             <div>
               <Label className="text-xs">
-                Onaylamak için <span className="font-mono-code font-bold">{dropTarget?.name}</span> yazın:
+                {t('db.dropConfirmBefore')}<span className="font-mono-code font-bold">{dropTarget?.name}</span>{t('db.dropConfirmAfter')}
               </Label>
               <Input
                 value={dropConfirmText}
@@ -511,14 +513,14 @@ export default function DatabasesPanel({
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setDropTarget(null)}>Vazgeç</Button>
+            <Button variant="outline" onClick={() => setDropTarget(null)}>{t('db.dropCancel')}</Button>
             <Button
               variant="destructive"
               onClick={handleDrop}
               disabled={dropping || dropConfirmText.trim() !== dropTarget?.name}
             >
               {dropping && <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />}
-              Kalıcı Olarak Sil
+              {t('db.dropConfirmButton')}
             </Button>
           </DialogFooter>
         </DialogContent>

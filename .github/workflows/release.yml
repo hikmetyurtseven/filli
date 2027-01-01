@@ -57,7 +57,7 @@ jobs:
           Copy-Item target/release/filli.exe dist-win/portable/filli.exe
           Copy-Item assets/filli.ico dist-win/portable/filli.ico
           Copy-Item scripts/bagimliliklari_yukle.cmd dist-win/portable/bagimliliklari_yukle.cmd
-          Copy-Item LICENSE, README.md dist-win/portable/
+          Copy-Item LICENSE, README.md, README.en.md dist-win/portable/
           Compress-Archive -Path dist-win/portable/* -DestinationPath "filli-windows-portable-x86_64.zip" -Force
           Copy-Item target/release/filli_setup.exe "Filli-Setup-x86_64.exe" -Force
 
@@ -68,7 +68,7 @@ jobs:
           cp target/release/filli dist-lin/portable/filli
           cp scripts/bagimliliklari_yukle.sh dist-lin/portable/bagimliliklari_yukle.sh
           chmod +x dist-lin/portable/filli dist-lin/portable/bagimliliklari_yukle.sh
-          cp LICENSE README.md dist-lin/portable/
+          cp LICENSE README.md README.en.md dist-lin/portable/
           tar -czvf "filli-linux-portable-x86_64.tar.gz" -C dist-lin/portable .
 
           mkdir -p deb-pkg/DEBIAN deb-pkg/opt/filli/fili_data/databases deb-pkg/usr/local/bin deb-pkg/usr/share/applications deb-pkg/usr/share/icons/hicolor/scalable/apps deb-pkg/usr/share/icons/hicolor/512x512/apps deb-pkg/usr/share/icons/hicolor/192x192/apps
@@ -82,7 +82,7 @@ jobs:
           chmod 755 deb-pkg/usr/local/bin/filli
           cat << 'EOF' > deb-pkg/DEBIAN/control
           Package: filli
-          Version: 1.0.5
+          Version: 1.0.6
           Section: database
           Priority: optional
           Architecture: amd64

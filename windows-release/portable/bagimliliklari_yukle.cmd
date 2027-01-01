@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-title Filli v1.0.5 - Otomatik Bagimlilik Yukleyici (Yonetici)
+title Filli v1.0.6 - Otomatik Bagimlilik Yukleyici (Yonetici)
 
 :: Yonetici (Administrator) yetkisi kontrolu - degilse otomatik UAC yukseltmesi iste
 net session >nul 2>&1
@@ -12,7 +12,7 @@ if %errorLevel% neq 0 (
 
 cd /d "%~dp0"
 echo ===============================================================
-echo   Filli v1.0.5 - Kurulumsuz Surum Bagimlilik Yukleyici
+echo   Filli v1.0.6 - Kurulumsuz Surum Bagimlilik Yukleyici
 echo ===============================================================
 echo.
 

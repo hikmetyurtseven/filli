@@ -43,27 +43,39 @@ pub fn check_dependencies() -> Vec<DependencyItem> {
     vec![
         DependencyItem {
             id: "webview_runtime".to_string(),
-            name: "Masaüstü Pencere Çalışma Zamanı (Edge / WebView2 / Chrome)".to_string(),
-            description: "Filli'nin modern masaüstü penceresini çerçevesiz uygulama modunda açar.".to_string(),
+            name: tr!(
+                "Masaüstü Pencere Çalışma Zamanı (Edge / WebView2 / Chrome)",
+                "Desktop Window Runtime (Edge / WebView2 / Chrome)"
+            ),
+            description: tr!(
+                "Filli'nin modern masaüstü penceresini çerçevesiz uygulama modunda açar.",
+                "Opens Filli's modern desktop window in frameless app mode."
+            ),
             required: true,
             installed: browser_found.is_some(),
             version: browser_found.map(|p| {
                 if p.contains("Edge") {
-                    "Microsoft Edge Kurulu".to_string()
+                    tr!("Microsoft Edge Kurulu", "Microsoft Edge Installed")
                 } else {
-                    "Google Chrome Kurulu".to_string()
+                    tr!("Google Chrome Kurulu", "Google Chrome Installed")
                 }
             }),
             install_hint: "winget install -e --id Microsoft.EdgeWebView2Runtime".to_string(),
         },
         DependencyItem {
             id: "vc_redist".to_string(),
-            name: "Microsoft Visual C++ Çalışma Zamanı (vcruntime140)".to_string(),
-            description: "Yerel SQL sürücüleri ve TLS şifreleme bileşenleri için gereklidir.".to_string(),
+            name: tr!(
+                "Microsoft Visual C++ Çalışma Zamanı (vcruntime140)",
+                "Microsoft Visual C++ Runtime (vcruntime140)"
+            ),
+            description: tr!(
+                "Yerel SQL sürücüleri ve TLS şifreleme bileşenleri için gereklidir.",
+                "Required for native SQL drivers and TLS encryption components."
+            ),
             required: true,
             installed: vc_found,
             version: if vc_found {
-                Some("x64 Kurulu".to_string())
+                Some(tr!("x64 Kurulu", "x64 Installed"))
             } else {
                 None
             },
@@ -71,8 +83,11 @@ pub fn check_dependencies() -> Vec<DependencyItem> {
         },
         DependencyItem {
             id: "openssh".to_string(),
-            name: "OpenSSH İstemcisi (ssh)".to_string(),
-            description: "Uzak sunucularda otomatik işletim sistemi tespiti ve uzaktan SQL kurulumu sağlar.".to_string(),
+            name: tr!("OpenSSH İstemcisi (ssh)", "OpenSSH Client (ssh)"),
+            description: tr!(
+                "Uzak sunucularda otomatik işletim sistemi tespiti ve uzaktan SQL kurulumu sağlar.",
+                "Enables automatic OS detection and remote SQL installation on remote servers."
+            ),
             required: true,
             installed: ssh_ver.is_some(),
             version: ssh_ver,
@@ -80,8 +95,14 @@ pub fn check_dependencies() -> Vec<DependencyItem> {
         },
         DependencyItem {
             id: "winget".to_string(),
-            name: "Windows Paket Yöneticisi (winget)".to_string(),
-            description: "Tek tıkla yerel SQL sunucularını (PostgreSQL, MySQL, MariaDB, MSSQL vb.) kurmak için kullanılır.".to_string(),
+            name: tr!(
+                "Windows Paket Yöneticisi (winget)",
+                "Windows Package Manager (winget)"
+            ),
+            description: tr!(
+                "Tek tıkla yerel SQL sunucularını (PostgreSQL, MySQL, MariaDB, MSSQL vb.) kurmak için kullanılır.",
+                "Used to install local SQL servers (PostgreSQL, MySQL, MariaDB, MSSQL, etc.) with one click."
+            ),
             required: true,
             installed: winget_ver.is_some(),
             version: winget_ver,
@@ -89,12 +110,18 @@ pub fn check_dependencies() -> Vec<DependencyItem> {
         },
         DependencyItem {
             id: "tar".to_string(),
-            name: "Sistem Arşiv Aracı (tar)".to_string(),
-            description: "Otomatik Filli güncellemelerini ve paketlerini açmak için kullanılır.".to_string(),
+            name: tr!("Sistem Arşiv Aracı (tar)", "System Archive Tool (tar)"),
+            description: tr!(
+                "Otomatik Filli güncellemelerini ve paketlerini açmak için kullanılır.",
+                "Used to extract automatic Filli updates and packages."
+            ),
             required: true,
             installed: tar_ver.is_some(),
             version: tar_ver,
-            install_hint: "Windows yerleşik bsdtar bileşeni".to_string(),
+            install_hint: tr!(
+                "Windows yerleşik bsdtar bileşeni",
+                "Built-in Windows bsdtar component"
+            ),
         },
     ]
 }
@@ -111,7 +138,7 @@ pub fn check_dependencies() -> Vec<DependencyItem> {
         paths
             .iter()
             .find(|p| Path::new(p).exists())
-            .map(|_| "libssl.so.3 Kurulu".to_string())
+            .map(|_| tr!("libssl.so.3 Kurulu", "libssl.so.3 Installed"))
     });
     let ssh_ver = probe_binary("ssh", "-V");
     let curl_ver = probe_binary("curl", "--version");
@@ -121,8 +148,14 @@ pub fn check_dependencies() -> Vec<DependencyItem> {
     vec![
         DependencyItem {
             id: "openssl".to_string(),
-            name: "OpenSSL TLS Kütüphanesi (libssl)".to_string(),
-            description: "Şifreli veritabanı bağlantıları ve güvenli güncelleme kontrolü için zorunludur.".to_string(),
+            name: tr!(
+                "OpenSSL TLS Kütüphanesi (libssl)",
+                "OpenSSL TLS Library (libssl)"
+            ),
+            description: tr!(
+                "Şifreli veritabanı bağlantıları ve güvenli güncelleme kontrolü için zorunludur.",
+                "Required for encrypted database connections and secure update checks."
+            ),
             required: true,
             installed: openssl_ver.is_some(),
             version: openssl_ver,
@@ -130,8 +163,11 @@ pub fn check_dependencies() -> Vec<DependencyItem> {
         },
         DependencyItem {
             id: "openssh".to_string(),
-            name: "OpenSSH İstemcisi (ssh)".to_string(),
-            description: "Uzak sunucularda işletim sistemi tespiti ve uzaktan SQL kurulumu sağlar.".to_string(),
+            name: tr!("OpenSSH İstemcisi (ssh)", "OpenSSH Client (ssh)"),
+            description: tr!(
+                "Uzak sunucularda işletim sistemi tespiti ve uzaktan SQL kurulumu sağlar.",
+                "Enables OS detection and remote SQL installation on remote servers."
+            ),
             required: true,
             installed: ssh_ver.is_some(),
             version: ssh_ver,
@@ -139,8 +175,11 @@ pub fn check_dependencies() -> Vec<DependencyItem> {
         },
         DependencyItem {
             id: "curl".to_string(),
-            name: "cURL Ağ Aracı".to_string(),
-            description: "SQL depo anahtarlarını ve güncelleme paketlerini indirmek için kullanılır.".to_string(),
+            name: tr!("cURL Ağ Aracı", "cURL Network Tool"),
+            description: tr!(
+                "SQL depo anahtarlarını ve güncelleme paketlerini indirmek için kullanılır.",
+                "Used to download SQL repository keys and update packages."
+            ),
             required: true,
             installed: curl_ver.is_some(),
             version: curl_ver,
@@ -148,8 +187,11 @@ pub fn check_dependencies() -> Vec<DependencyItem> {
         },
         DependencyItem {
             id: "tar".to_string(),
-            name: "GNU Tar Arşiv Aracı".to_string(),
-            description: "Otomatik güncelleme ve dışa aktarım paketleri için kullanılır.".to_string(),
+            name: tr!("GNU Tar Arşiv Aracı", "GNU Tar Archive Tool"),
+            description: tr!(
+                "Otomatik güncelleme ve dışa aktarım paketleri için kullanılır.",
+                "Used for automatic updates and export archives."
+            ),
             required: true,
             installed: tar_ver.is_some(),
             version: tar_ver,
@@ -157,8 +199,14 @@ pub fn check_dependencies() -> Vec<DependencyItem> {
         },
         DependencyItem {
             id: "xdg_utils".to_string(),
-            name: "Masaüstü Başlatıcı (xdg-utils)".to_string(),
-            description: "Masaüstü ortamında Filli arayüz penceresini otomatik açar.".to_string(),
+            name: tr!(
+                "Masaüstü Başlatıcı (xdg-utils)",
+                "Desktop Launcher (xdg-utils)"
+            ),
+            description: tr!(
+                "Masaüstü ortamında Filli arayüz penceresini otomatik açar.",
+                "Automatically opens the Filli UI window in a desktop environment."
+            ),
             required: false,
             installed: xdg_ver.is_some(),
             version: xdg_ver,
@@ -288,7 +336,12 @@ pub async fn install_or_update_dependencies() -> Result<(Vec<String>, SystemChec
         let deps = check_dependencies();
         for d in &deps {
             if d.installed {
-                logs.push(format!("✓ {} zaten kurulu ({})", d.name, d.version.clone().unwrap_or_default()));
+                logs.push(tr!(
+                    "✓ {} zaten kurulu ({})",
+                    "✓ {} is already installed ({})",
+                    d.name,
+                    d.version.clone().unwrap_or_default()
+                ));
                 continue;
             }
             let pkg_id = match d.id.as_str() {
@@ -298,7 +351,12 @@ pub async fn install_or_update_dependencies() -> Result<(Vec<String>, SystemChec
                 _ => None,
             };
             if let Some(pkg) = pkg_id {
-                logs.push(format!("→ {} kuruluyor ({})...", d.name, pkg));
+                logs.push(tr!(
+                    "→ {} kuruluyor ({})...",
+                    "→ Installing {} ({})...",
+                    d.name,
+                    pkg
+                ));
                 let out = tokio_cmd("winget")
                     .args([
                         "install",
@@ -313,21 +371,38 @@ pub async fn install_or_update_dependencies() -> Result<(Vec<String>, SystemChec
                     .await;
                 match out {
                     Ok(o) if o.status.success() => {
-                        logs.push(format!("✓ {} başarıyla kuruldu.", d.name));
+                        logs.push(tr!(
+                            "✓ {} başarıyla kuruldu.",
+                            "✓ {} installed successfully.",
+                            d.name
+                        ));
                     }
                     Ok(o) => {
                         let msg = String::from_utf8_lossy(&o.stdout).trim().to_string();
-                        logs.push(format!("! {} çıktısı: {}", d.name, msg));
+                        logs.push(tr!(
+                            "! {} çıktısı: {}",
+                            "! {} output: {}",
+                            d.name,
+                            msg
+                        ));
                     }
                     Err(e) => {
-                        logs.push(format!("✗ {} kurulamadı: {}", d.name, e));
+                        logs.push(tr!(
+                            "✗ {} kurulamadı: {}",
+                            "✗ Failed to install {}: {}",
+                            d.name,
+                            e
+                        ));
                     }
                 }
             }
         }
         // Also run winget upgrade check for VC++ Runtime if all installed
         if deps.iter().all(|d| d.installed) {
-            logs.push("Tüm temel bağımlılıklar doğrulandı ve güncel.".to_string());
+            logs.push(tr!(
+                "Tüm temel bağımlılıklar doğrulandı ve güncel.",
+                "All core dependencies are verified and up to date."
+            ));
         }
     }
 
@@ -353,9 +428,16 @@ pub async fn install_or_update_dependencies() -> Result<(Vec<String>, SystemChec
                 if !s.is_empty() {
                     logs.push(s);
                 }
-                logs.push("Linux sistem bağımlılık kontrolü tamamlandı.".to_string());
+                logs.push(tr!(
+                    "Linux sistem bağımlılık kontrolü tamamlandı.",
+                    "Linux system dependency check completed."
+                ));
             }
-            Err(e) => logs.push(format!("Paket yöneticisi çalıştırılamadı: {}", e)),
+            Err(e) => logs.push(tr!(
+                "Paket yöneticisi çalıştırılamadı: {}",
+                "Failed to run package manager: {}",
+                e
+            )),
         }
     }
 
@@ -366,16 +448,20 @@ pub async fn install_or_update_dependencies() -> Result<(Vec<String>, SystemChec
 pub async fn perform_self_update() -> Result<String> {
     let gh = fetch_latest_github_release()
         .await
-        .ok_or_else(|| anyhow!("GitHub sürüm bilgisi alınamadı."))?;
+        .ok_or_else(|| anyhow!("{}", tr!("GitHub sürüm bilgisi alınamadı.", "Could not fetch GitHub release information.")))?;
     let latest_ver = gh.tag_name.trim_start_matches('v').to_string();
     if !is_newer_version(CURRENT_VERSION, &latest_ver) {
-        return Ok(format!("Filli zaten en güncel sürümde (v{}).", CURRENT_VERSION));
+        return Ok(tr!(
+            "Filli zaten en güncel sürümde (v{}).",
+            "Filli is already on the latest version (v{}).",
+            CURRENT_VERSION
+        ));
     }
 
     let (asset_name, dl_url) = pick_platform_asset(&gh.assets)
-        .ok_or_else(|| anyhow!("Bu işletim sistemi için GitHub Release paketi bulunamadı."))?;
+        .ok_or_else(|| anyhow!("{}", tr!("Bu işletim sistemi için GitHub Release paketi bulunamadı.", "No GitHub Release package found for this operating system.")))?;
     let sums_url = find_checksum_asset(&gh.assets)
-        .ok_or_else(|| anyhow!("Güvenlik doğrulaması başarısız: Release içinde SHA256SUMS.txt bulunamadı."))?;
+        .ok_or_else(|| anyhow!("{}", tr!("Güvenlik doğrulaması başarısız: Release içinde SHA256SUMS.txt bulunamadı.", "Security verification failed: SHA256SUMS.txt not found in release.")))?;
 
     let updates_dir = storage::fili_data_dir().join("updates").join(&latest_ver);
     let _ = std::fs::remove_dir_all(&updates_dir);
@@ -395,7 +481,7 @@ pub async fn perform_self_update() -> Result<String> {
 
     let sums_text = client.get(&sums_url).send().await?.error_for_status()?.text().await?;
     let expected_hash = parse_expected_sha256(&sums_text, &asset_name)
-        .ok_or_else(|| anyhow!("SHA256SUMS.txt içinde '{}' özeti bulunamadı.", asset_name))?;
+        .ok_or_else(|| anyhow!("{}", tr!("SHA256SUMS.txt içinde '{}' özeti bulunamadı.", "Digest for '{}' not found in SHA256SUMS.txt.", asset_name)))?;
 
     let bytes = client.get(&dl_url).send().await?.error_for_status()?.bytes().await?;
     let actual_hash = sha256_hex(&bytes);
@@ -408,7 +494,11 @@ pub async fn perform_self_update() -> Result<String> {
             ),
         );
         return Err(anyhow!(
-            "Güvenlik hatası: İndirilen güncelleme paketinin SHA-256 özeti doğrulanamadı!"
+            "{}",
+            tr!(
+                "Güvenlik hatası: İndirilen güncelleme paketinin SHA-256 özeti doğrulanamadı!",
+                "Security error: Could not verify the SHA-256 digest of the downloaded update package!"
+            )
         ));
     }
 
@@ -426,8 +516,12 @@ pub async fn perform_self_update() -> Result<String> {
         .await?;
     if !tar_out.status.success() {
         return Err(anyhow!(
-            "Güncelleme paketi açılamadı: {}",
-            String::from_utf8_lossy(&tar_out.stderr)
+            "{}",
+            tr!(
+                "Güncelleme paketi açılamadı: {}",
+                "Failed to extract update package: {}",
+                String::from_utf8_lossy(&tar_out.stderr)
+            )
         ));
     }
 
@@ -442,7 +536,7 @@ pub async fn perform_self_update() -> Result<String> {
         if nested.exists() {
             new_bin = nested;
         } else {
-            return Err(anyhow!("İndirilen pakette yeni Filli çalıştırılabilir dosyası bulunamadı."));
+            return Err(anyhow!("{}", tr!("İndirilen pakette yeni Filli çalıştırılabilir dosyası bulunamadı.", "The new Filli executable was not found in the downloaded package.")));
         }
     }
 
@@ -507,8 +601,9 @@ pub async fn perform_self_update() -> Result<String> {
         std::process::exit(0);
     });
 
-    Ok(format!(
+    Ok(tr!(
         "Filli v{} indirildi! Uygulama birkaç saniye içinde otomatik olarak yeniden başlatılacak.",
+        "Filli v{} has been downloaded! The app will restart automatically in a few seconds.",
         latest_ver
     ))
 }

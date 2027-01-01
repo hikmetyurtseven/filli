@@ -51,7 +51,10 @@ export function FloatingContextMenu({ menu, onClose }: Props) {
     const handleKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
     }
-    const handleScroll = () => onClose()
+    const handleScroll = (e: Event) => {
+      if (ref.current && e.target instanceof Node && ref.current.contains(e.target)) return
+      onClose()
+    }
     window.addEventListener('mousedown', handleDown)
     window.addEventListener('keydown', handleKey)
     window.addEventListener('scroll', handleScroll, true)
@@ -71,7 +74,7 @@ export function FloatingContextMenu({ menu, onClose }: Props) {
       ref={ref}
       style={{ left: pos.left, top: pos.top }}
       onContextMenu={(e) => e.preventDefault()}
-      className="fixed z-[100] min-w-[225px] max-w-[290px] rounded-lg border bg-popover text-popover-foreground shadow-2xl p-1 text-xs animate-in fade-in-0 zoom-in-95 duration-100"
+      className="fixed z-[100] min-w-[235px] max-w-[320px] max-h-[86vh] overflow-y-auto rounded-xl border bg-popover text-popover-foreground shadow-2xl p-1.5 text-xs animate-in fade-in-0 zoom-in-95 duration-100"
     >
       {menu.title && (
         <div className="px-2.5 py-1.5 text-[11px] font-semibold text-muted-foreground border-b mb-1 truncate font-mono-code">

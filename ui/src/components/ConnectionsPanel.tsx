@@ -33,6 +33,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { api } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 import {
   getEngineMeta,
   SQL_ENGINES,
@@ -75,10 +76,10 @@ const emptyForm = (engine: SqlEngine = 'postgres'): ConnectionProfile => {
   }
 }
 
-const ENV_META: Record<string, { label: string; variant: 'secondary' | 'warning' | 'destructive' }> = {
-  local: { label: 'Yerel', variant: 'secondary' },
-  development: { label: 'Geliştirme', variant: 'warning' },
-  production: { label: 'Canlı', variant: 'destructive' },
+const ENV_META: Record<string, { labelKey: string; variant: 'secondary' | 'warning' | 'destructive' }> = {
+  local: { labelKey: 'conn.envLocal', variant: 'secondary' },
+  development: { labelKey: 'conn.envDev', variant: 'warning' },
+  production: { labelKey: 'conn.envProd', variant: 'destructive' },
 }
 
 export default function ConnectionsPanel({
@@ -92,6 +93,7 @@ export default function ConnectionsPanel({
   onContextMenu,
   onToast,
 }: Props) {
+  const { t } = useI18n()
   const [dialogOpen, setDialogOpen] = useState(false)
   const [form, setForm] = useState<ConnectionProfile>(emptyForm('postgres'))
   const [urlInput, setUrlInput] = useState('')
@@ -166,9 +168,9 @@ export default function ConnectionsPanel({
             : 'production',
       }))
       setTestResult(null)
-      onToast('URL çözümlendi', `${meta.label} bağlantı bilgileri otomatik dolduruldu.`, 'success')
+      onToast(t('conn.urlParsed'), t('conn.urlParsedDesc', { engine: meta.label }), 'success')
     } catch (e) {
-      onToast('URL geçersiz', (e as Error).message, 'destructive')
+      onToast(t('conn.urlInvalid'), (e as Error).message, 'destructive')
     }
   }
 
@@ -205,19 +207,19 @@ export default function ConnectionsPanel({
     try {
       const res = await api.testConnection(buildTestReq(conn))
       if (res.ok) {
-        onToast('Bağlantı başarılı', `${conn.name} • ${res.latency_ms} ms (${res.version || ''})`, 'success')
+        onToast(t('conn.testOkTitle'), `${conn.name} • ${res.latency_ms} ms (${res.version || ''})`, 'success')
       } else {
-        onToast('Test başarısız', res.message, 'destructive')
+        onToast(t('conn.testFailed'), res.message, 'destructive')
       }
     } catch (e) {
-      onToast('Test hatası', (e as Error).message, 'destructive')
+      onToast(t('conn.testError'), (e as Error).message, 'destructive')
     }
   }
 
   const handleSave = async (connectAfter = false) => {
     const meta = getEngineMeta(form.engine)
     if (!meta.isFileBased && !form.host.trim()) {
-      onToast('Eksik bilgi', 'Sunucu adresi (Host) zorunludur.', 'destructive')
+      onToast(t('conn.missingInfo'), t('conn.hostRequired'), 'destructive')
       return
     }
     setSaving(true)
@@ -235,13 +237,13 @@ export default function ConnectionsPanel({
         name: form.name.trim() || defaultName,
       })
       await onRefreshConnections()
-      onToast('Bağlantı kaydedildi', `${saved.name} profili fili_data içine kaydedildi.`, 'success')
+      onToast(t('conn.savedTitle'), t('conn.savedDesc', { name: saved.name }), 'success')
       if (connectAfter) {
         await handleConnect({ ...saved, password: form.password })
       }
       setDialogOpen(false)
     } catch (e) {
-      onToast('Kaydedilemedi', (e as Error).message, 'destructive')
+      onToast(t('conn.saveFailed'), (e as Error).message, 'destructive')
     } finally {
       setSaving(false)
     }
@@ -251,13 +253,13 @@ export default function ConnectionsPanel({
     try {
       const saved = await api.saveConnection({
         ...emptyForm('sqlite'),
-        name: 'Yerel Hızlı SQLite',
+        name: t('conn.quickSqliteName'),
         file_path: 'filli_hizli.db',
       })
       await onRefreshConnections()
       await handleConnect(saved)
     } catch (e) {
-      onToast('SQLite açılamadı', (e as Error).message, 'destructive')
+      onToast(t('conn.sqliteOpenFailed'), (e as Error).message, 'destructive')
     }
   }
 
@@ -266,12 +268,12 @@ export default function ConnectionsPanel({
       await api.saveConnection({
         ...conn,
         id: '',
-        name: `${conn.name} (Kopya)`,
+        name: t('conn.copyName', { name: conn.name }),
       })
       await onRefreshConnections()
-      onToast('Profil çoğaltıldı', `${conn.name} kopyalandı.`, 'success')
+      onToast(t('conn.duplicatedTitle'), t('conn.duplicatedDesc', { name: conn.name }), 'success')
     } catch (e) {
-      onToast('Çoğaltılamadı', (e as Error).message, 'destructive')
+      onToast(t('conn.duplicateFailed'), (e as Error).message, 'destructive')
     }
   }
 
@@ -292,9 +294,9 @@ export default function ConnectionsPanel({
         connection: buildTestReq(conn),
       })
       await onConnected(info)
-      onToast('Bağlantı kuruldu', `${info.name} → ${info.database}`, 'success')
+      onToast(t('conn.connectedTitle'), `${info.name} → ${info.database}`, 'success')
     } catch (e) {
-      onToast('Bağlantı hatası', (e as Error).message, 'destructive')
+      onToast(t('conn.connectError'), (e as Error).message, 'destructive')
     } finally {
       setConnectingId(null)
     }
@@ -304,9 +306,9 @@ export default function ConnectionsPanel({
     try {
       await api.deleteConnection(conn.id)
       await onRefreshConnections()
-      onToast('Silindi', `${conn.name} kaldırıldı.`)
+      onToast(t('conn.deletedTitle'), t('conn.deletedDesc', { name: conn.name }))
     } catch (e) {
-      onToast('Silinemedi', (e as Error).message, 'destructive')
+      onToast(t('conn.deleteFailed'), (e as Error).message, 'destructive')
     }
   }
 
@@ -314,9 +316,9 @@ export default function ConnectionsPanel({
     try {
       await api.disconnect()
       onDisconnected()
-      onToast('Bağlantı kesildi', 'Sunucu oturumu kapatıldı.')
+      onToast(t('conn.disconnectedTitle'), t('conn.disconnectedDesc'))
     } catch (e) {
-      onToast('Hata', (e as Error).message, 'destructive')
+      onToast(t('common.error'), (e as Error).message, 'destructive')
     }
   }
 
@@ -330,43 +332,43 @@ export default function ConnectionsPanel({
       title: `${conn.name} (${getEngineMeta(conn.engine).shortLabel})`,
       items: [
         {
-          label: isActive ? 'Yeniden Bağlan' : 'Sunucuya Bağlan',
+          label: isActive ? t('conn.reconnect') : t('conn.connectToServer'),
           icon: <Plug className="h-3.5 w-3.5" />,
           shortcut: 'Enter',
           onClick: () => handleConnect(conn),
         },
         {
-          label: 'Bağlantıyı Test Et',
+          label: t('conn.testConnection'),
           icon: <Activity className="h-3.5 w-3.5" />,
           onClick: () => handleQuickTestCard(conn),
         },
         { separator: true },
         {
-          label: 'Profili Düzenle',
+          label: t('conn.editProfile'),
           icon: <Pencil className="h-3.5 w-3.5" />,
           shortcut: 'F2',
           onClick: () => openEdit(conn),
         },
         {
-          label: 'Profili Çoğalt',
+          label: t('conn.duplicateProfile'),
           icon: <Copy className="h-3.5 w-3.5" />,
           shortcut: 'Ctrl+D',
           onClick: () => handleDuplicate(conn),
         },
         {
-          label: 'Bağlantı URL Kopyala',
+          label: t('conn.copyUrl'),
           icon: <Link2 className="h-3.5 w-3.5" />,
           shortcut: 'Ctrl+C',
           onClick: () => {
             navigator.clipboard.writeText(buildConnUri(conn))
-            onToast('Kopyalandı', 'Bağlantı adresi panoya kopyalandı.', 'success')
+            onToast(t('common.copied'), t('conn.urlCopiedDesc'), 'success')
           },
         },
         ...(isActive
           ? [
               { separator: true },
               {
-                label: 'Bağlantıyı Kes',
+                label: t('common.disconnect'),
                 icon: <Unplug className="h-3.5 w-3.5" />,
                 onClick: handleDisconnect,
               },
@@ -374,7 +376,7 @@ export default function ConnectionsPanel({
           : []),
         { separator: true },
         {
-          label: 'Bağlantıyı Sil',
+          label: t('conn.deleteConnection'),
           icon: <Trash2 className="h-3.5 w-3.5" />,
           shortcut: 'Del',
           danger: true,
@@ -390,24 +392,24 @@ export default function ConnectionsPanel({
     <div className="flex h-full flex-col">
       <div className="flex h-14 items-center px-4 border-b shrink-0 gap-2">
         <Server className="h-5 w-5 text-primary" />
-        <h2 className="font-semibold">Çoklu SQL Bağlantıları</h2>
+        <h2 className="font-semibold">{t('conn.title')}</h2>
         <Badge variant="outline" className="text-[11px] hidden sm:inline-flex">
-          7 SQL Motoru Destekli
+          {t('conn.enginesBadge')}
         </Badge>
         <div className="ml-auto flex items-center space-x-2">
           <Button variant="outline" size="sm" onClick={onOpenInstaller} className="h-8 text-xs">
             <HardDriveDownload className="h-3.5 w-3.5 mr-1.5" />
-            SQL Kurulum Merkezi
+            {t('conn.installerCenter')}
           </Button>
           {session.connected && (
             <Button variant="outline" size="sm" onClick={handleDisconnect} className="h-8 text-xs">
               <Unplug className="h-3.5 w-3.5 mr-1.5" />
-              Bağlantıyı Kes
+              {t('common.disconnect')}
             </Button>
           )}
           <Button size="sm" onClick={() => openNew('postgres')} className="h-8 text-xs">
             <Plus className="h-4 w-4 mr-1.5" />
-            Yeni Bağlantı
+            {t('conn.newConnection')}
           </Button>
         </div>
       </div>
@@ -422,7 +424,7 @@ export default function ConnectionsPanel({
                 type="button"
                 onClick={() => openNew(eng.id)}
                 className="inline-flex items-center gap-1.5 rounded-md border bg-card px-2.5 py-1.5 text-xs hover:bg-accent transition-colors"
-                title={`${eng.label} bağlantısı oluştur`}
+                title={t('conn.createEngineTitle', { engine: eng.label })}
               >
                 <span className="h-2 w-2 rounded-full" style={{ backgroundColor: eng.badgeColor }} />
                 <span className="font-medium">{eng.label}</span>
@@ -442,9 +444,9 @@ export default function ConnectionsPanel({
                     <Badge variant="default" style={{ backgroundColor: getEngineMeta(session.engine).badgeColor }}>
                       {getEngineMeta(session.engine).label}
                     </Badge>
-                    <Badge variant="success">Bağlı</Badge>
+                    <Badge variant="success">{t('conn.connectedBadge')}</Badge>
                     <Badge variant={ENV_META[session.environment]?.variant || 'secondary'}>
-                      {ENV_META[session.environment]?.label || session.environment}
+                      {ENV_META[session.environment] ? t(ENV_META[session.environment].labelKey) : session.environment}
                     </Badge>
                   </div>
                   <p className="text-xs text-muted-foreground mt-1 truncate font-mono-code">
@@ -470,23 +472,23 @@ export default function ConnectionsPanel({
                 <Server className="h-6 w-6 text-primary" />
               </div>
               <div>
-                <h3 className="font-semibold text-base">Henüz kayıtlı bir SQL bağlantınız yok</h3>
+                <h3 className="font-semibold text-base">{t('conn.emptyTitle')}</h3>
                 <p className="text-sm text-muted-foreground mt-1 max-w-lg mx-auto">
-                  PostgreSQL, MySQL, MariaDB, SQLite, Microsoft SQL Server, ClickHouse veya CockroachDB veritabanlarınıza bağlanın ya da tek tıkla yeni bir SQL sunucusu kurun.
+                  {t('conn.emptyDesc')}
                 </p>
               </div>
               <div className="flex items-center justify-center gap-2 flex-wrap">
                 <Button onClick={() => openNew('postgres')}>
                   <Plus className="h-4 w-4 mr-1.5" />
-                  Yeni Bağlantı Ekle
+                  {t('conn.addNew')}
                 </Button>
                 <Button variant="secondary" onClick={handleQuickSqlite}>
                   <FilePlus2 className="h-4 w-4 mr-1.5" />
-                  Tek Tıkla Yerel SQLite Aç
+                  {t('conn.quickSqliteOneClick')}
                 </Button>
                 <Button variant="outline" onClick={onOpenInstaller}>
                   <HardDriveDownload className="h-4 w-4 mr-1.5" />
-                  SQL Sunucusu Kur
+                  {t('conn.installServer')}
                 </Button>
               </div>
             </div>
@@ -494,11 +496,11 @@ export default function ConnectionsPanel({
             <div>
               <div className="flex items-center justify-between mb-3">
                 <h3 className="font-medium text-sm text-muted-foreground">
-                  Kayıtlı Bağlantılar ({connections.length}) — Ekstra seçenekler için kartlara sağ tıklayın
+                  {t('conn.savedListHeader', { count: connections.length })}
                 </h3>
                 <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={handleQuickSqlite}>
                   <FilePlus2 className="h-3.5 w-3.5 mr-1" />
-                  Hızlı SQLite Oluştur
+                  {t('conn.quickSqliteCreate')}
                 </Button>
               </div>
               <div className="grid gap-3 md:grid-cols-2">
@@ -531,7 +533,7 @@ export default function ConnectionsPanel({
                               {meta.shortLabel}
                             </Badge>
                             <Badge variant={env.variant} className="text-[10px] px-1.5 py-0">
-                              {env.label}
+                              {t(env.labelKey)}
                             </Badge>
                           </div>
                           <p className="text-xs text-muted-foreground mt-1.5 font-mono-code truncate">
@@ -550,7 +552,7 @@ export default function ConnectionsPanel({
                                 SSL: {conn.ssl_mode}
                               </span>
                             )}
-                            {isActive && <Badge variant="success" className="text-[10px] px-1.5 py-0">Aktif</Badge>}
+                            {isActive && <Badge variant="success" className="text-[10px] px-1.5 py-0">{t('conn.activeBadge')}</Badge>}
                           </div>
                         </div>
                         <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
@@ -558,7 +560,7 @@ export default function ConnectionsPanel({
                             variant="ghost"
                             size="icon"
                             className="h-7 w-7"
-                            title="Düzenle"
+                            title={t('common.edit')}
                             onClick={() => openEdit(conn)}
                           >
                             <Pencil className="h-3.5 w-3.5" />
@@ -567,7 +569,7 @@ export default function ConnectionsPanel({
                             variant="ghost"
                             size="icon"
                             className="h-7 w-7 text-destructive hover:text-destructive"
-                            title="Sil"
+                            title={t('common.delete')}
                             onClick={() => handleDelete(conn)}
                           >
                             <Trash2 className="h-3.5 w-3.5" />
@@ -576,7 +578,7 @@ export default function ConnectionsPanel({
                       </div>
                       <Separator className="my-3" />
                       <div className="flex items-center justify-between" onClick={(e) => e.stopPropagation()}>
-                        <span className="text-[11px] text-muted-foreground">Sağ tık: Kısayol menüsü</span>
+                        <span className="text-[11px] text-muted-foreground">{t('conn.rightClickHint')}</span>
                         <Button
                           size="sm"
                           variant={isActive ? 'secondary' : 'default'}
@@ -589,7 +591,7 @@ export default function ConnectionsPanel({
                           ) : (
                             <Plug className="h-3.5 w-3.5 mr-1.5" />
                           )}
-                          {isActive ? 'Yeniden Bağlan' : 'Bağlan'}
+                          {isActive ? t('conn.reconnect') : t('common.connect')}
                         </Button>
                       </div>
                     </div>
@@ -605,16 +607,16 @@ export default function ConnectionsPanel({
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>{form.id ? 'Bağlantıyı Düzenle' : 'Yeni SQL Bağlantısı'}</DialogTitle>
+            <DialogTitle>{form.id ? t('conn.editDialogTitle') : t('conn.newDialogTitle')}</DialogTitle>
             <DialogDescription>
-              SQL dilini/motorunu seçin veya herhangi bir bağlantı URL&apos;sini yapıştırarak otomatik doldurun.
+              {t('conn.dialogDesc')}
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4">
             {/* SQL Engine Selector */}
             <div>
-              <Label className="text-xs mb-1.5 block">SQL Motoru / Dili</Label>
+              <Label className="text-xs mb-1.5 block">{t('conn.engineLabel')}</Label>
               <div className="grid grid-cols-4 sm:grid-cols-7 gap-1.5">
                 {SQL_ENGINES.map((eng) => {
                   const selected = form.engine === eng.id
@@ -638,24 +640,24 @@ export default function ConnectionsPanel({
                   )
                 })}
               </div>
-              <p className="text-[11px] text-muted-foreground mt-1">{currentFormMeta.description}</p>
+              <p className="text-[11px] text-muted-foreground mt-1">{t(`eng.${form.engine}.desc`)}</p>
             </div>
 
             {/* URL Parser */}
             <div className="rounded-lg bg-muted/50 p-3 space-y-2">
               <Label className="text-xs flex items-center gap-1.5">
                 <Link2 className="h-3.5 w-3.5" />
-                Bağlantı URL&apos;si ile Otomatik Doldur (postgres://, mysql://, mssql://, sqlite://, clickhouse://)
+                {t('conn.urlAutoFillLabel')}
               </Label>
               <div className="flex gap-2">
                 <Input
-                  placeholder="postgresql://kullanici:sifre@sunucu:5432/veritabani?sslmode=require"
+                  placeholder={t('conn.urlPlaceholder')}
                   value={urlInput}
                   onChange={(e) => setUrlInput(e.target.value)}
                   className="text-xs font-mono-code h-9"
                 />
                 <Button variant="secondary" size="sm" onClick={handleParseUrl} className="h-9 shrink-0">
-                  Çözümle
+                  {t('conn.parseUrl')}
                 </Button>
               </div>
             </div>
@@ -663,33 +665,33 @@ export default function ConnectionsPanel({
             {currentFormMeta.isFileBased ? (
               <div className="grid grid-cols-2 gap-3">
                 <div className="col-span-2">
-                  <Label className="text-xs">Bağlantı Adı</Label>
+                  <Label className="text-xs">{t('conn.nameLabel')}</Label>
                   <Input
-                    placeholder="Örn: Yerel Uygulama SQLite"
+                    placeholder={t('conn.sqliteNamePlaceholder')}
                     value={form.name}
                     onChange={(e) => setForm({ ...form, name: e.target.value })}
                     className="mt-1 h-9"
                   />
                 </div>
                 <div className="col-span-2">
-                  <Label className="text-xs">SQLite Dosya Adı veya Tam Yolu</Label>
+                  <Label className="text-xs">{t('conn.sqliteFileLabel')}</Label>
                   <Input
-                    placeholder="uygulama.db veya C:\Veriler\proje.sqlite veya :memory:"
+                    placeholder={t('conn.sqliteFilePlaceholder')}
                     value={form.file_path || ''}
                     onChange={(e) => setForm({ ...form, file_path: e.target.value })}
                     className="mt-1 h-9 font-mono-code"
                   />
                   <p className="text-[11px] text-muted-foreground mt-1">
-                    Sadece dosya adı yazarsanız otomatik olarak <code className="bg-muted px-1 rounded">fili_data/databases/</code> klasöründe oluşturulur.
+                    {t('conn.sqliteFileHintBefore')} <code className="bg-muted px-1 rounded">fili_data/databases/</code>{t('conn.sqliteFileHintAfter')}
                   </p>
                 </div>
               </div>
             ) : (
               <div className="grid grid-cols-2 gap-3">
                 <div className="col-span-2">
-                  <Label className="text-xs">Bağlantı Adı</Label>
+                  <Label className="text-xs">{t('conn.nameLabel')}</Label>
                   <Input
-                    placeholder={`Örn: Yerel ${currentFormMeta.label}`}
+                    placeholder={t('conn.namePlaceholder', { engine: currentFormMeta.label })}
                     value={form.name}
                     onChange={(e) => setForm({ ...form, name: e.target.value })}
                     className="mt-1 h-9"
@@ -697,7 +699,7 @@ export default function ConnectionsPanel({
                 </div>
 
                 <div>
-                  <Label className="text-xs">Sunucu (Host)</Label>
+                  <Label className="text-xs">{t('conn.hostLabel')}</Label>
                   <Input
                     placeholder="localhost"
                     value={form.host}
@@ -717,7 +719,7 @@ export default function ConnectionsPanel({
                 </div>
 
                 <div>
-                  <Label className="text-xs">Kullanıcı Adı</Label>
+                  <Label className="text-xs">{t('conn.usernameLabel')}</Label>
                   <Input
                     placeholder={currentFormMeta.defaultUser}
                     value={form.username}
@@ -727,7 +729,7 @@ export default function ConnectionsPanel({
                 </div>
 
                 <div>
-                  <Label className="text-xs">Şifre</Label>
+                  <Label className="text-xs">{t('conn.passwordLabel')}</Label>
                   <Input
                     type="password"
                     placeholder="••••••••"
@@ -738,7 +740,7 @@ export default function ConnectionsPanel({
                 </div>
 
                 <div>
-                  <Label className="text-xs">Veritabanı</Label>
+                  <Label className="text-xs">{t('conn.databaseLabel')}</Label>
                   <Input
                     placeholder={currentFormMeta.defaultDatabase}
                     value={form.database}
@@ -748,7 +750,7 @@ export default function ConnectionsPanel({
                 </div>
 
                 <div>
-                  <Label className="text-xs">SSL / Şifreleme Modu</Label>
+                  <Label className="text-xs">{t('conn.sslModeLabel')}</Label>
                   <select
                     className="mt-1 w-full h-9 px-3 py-1 text-sm bg-background border border-input rounded-md"
                     value={form.ssl_mode}
@@ -756,14 +758,14 @@ export default function ConnectionsPanel({
                       setForm({ ...form, ssl_mode: e.target.value as ConnectionProfile['ssl_mode'] })
                     }
                   >
-                    <option value="prefer">Prefer (Önerilen)</option>
-                    <option value="require">Require (Uzak / Bulut SSL)</option>
-                    <option value="disable">Disable (SSL Kapalı - Yerel)</option>
+                    <option value="prefer">{t('conn.sslPrefer')}</option>
+                    <option value="require">{t('conn.sslRequire')}</option>
+                    <option value="disable">{t('conn.sslDisable')}</option>
                   </select>
                 </div>
 
                 <div>
-                  <Label className="text-xs">Ortam Etiketi</Label>
+                  <Label className="text-xs">{t('conn.envLabel')}</Label>
                   <select
                     className="mt-1 w-full h-9 px-3 py-1 text-sm bg-background border border-input rounded-md"
                     value={form.environment}
@@ -771,9 +773,9 @@ export default function ConnectionsPanel({
                       setForm({ ...form, environment: e.target.value as ConnectionProfile['environment'] })
                     }
                   >
-                    <option value="local">Yerel (Local)</option>
-                    <option value="development">Geliştirme (Dev)</option>
-                    <option value="production">Canlı (Production)</option>
+                    <option value="local">{t('conn.envOptionLocal')}</option>
+                    <option value="development">{t('conn.envOptionDev')}</option>
+                    <option value="production">{t('conn.envOptionProd')}</option>
                   </select>
                 </div>
 
@@ -785,7 +787,7 @@ export default function ConnectionsPanel({
                       onChange={(e) => setForm({ ...form, remember_password: e.target.checked })}
                       className="rounded border-input"
                     />
-                    Şifreyi fili_data içinde hatırla (Windows&apos;ta DPAPI şifreli)
+                    {t('conn.rememberPassword')}
                   </label>
                 </div>
 
@@ -798,7 +800,7 @@ export default function ConnectionsPanel({
                         onChange={(e) => setForm({ ...form, allow_invalid_certs: e.target.checked })}
                         className="rounded border-input"
                       />
-                      Doğrulanmamış / self-signed TLS sertifikalarına izin ver (önerilmez, yalnızca güvenilir özel sunucular için)
+                      {t('conn.allowInvalidCerts')}
                     </label>
                   </div>
                 )}
@@ -834,15 +836,15 @@ export default function ConnectionsPanel({
           <DialogFooter className="gap-2 sm:justify-between">
             <Button variant="outline" onClick={handleTest} disabled={testing} type="button">
               {testing && <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />}
-              Bağlantıyı Test Et
+              {t('conn.testConnection')}
             </Button>
             <div className="flex gap-2">
               <Button variant="secondary" onClick={() => handleSave(false)} disabled={saving}>
-                Kaydet
+                {t('common.save')}
               </Button>
               <Button onClick={() => handleSave(true)} disabled={saving}>
                 {saving && <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />}
-                Kaydet ve Bağlan
+                {t('conn.saveAndConnect')}
               </Button>
             </div>
           </DialogFooter>

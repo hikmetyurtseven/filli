@@ -875,6 +875,23 @@ async fn clear_history_handler() -> Response {
     }
 }
 
+#[derive(Deserialize)]
+struct SaveSqlDraftRequest {
+    key: String,
+    sql: String,
+}
+
+async fn get_sql_drafts_handler() -> impl IntoResponse {
+    Json(storage::load_sql_drafts())
+}
+
+async fn save_sql_draft_handler(Json(req): Json<SaveSqlDraftRequest>) -> Response {
+    match storage::save_sql_draft(&req.key, &req.sql) {
+        Ok(_) => Json(json!({ "ok": true })).into_response(),
+        Err(e) => api_error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
+    }
+}
+
 async fn export_table_handler(
     State(state): State<AppState>,
     Json(req): Json<ExportRequest>,
@@ -1120,6 +1137,10 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/tables/truncate", post(truncate_table_handler))
         .route("/api/tables/rename", post(rename_table_handler))
         .route("/api/sql/execute", post(execute_sql_handler))
+        .route(
+            "/api/sql/drafts",
+            get(get_sql_drafts_handler).put(save_sql_draft_handler),
+        )
         .route(
             "/api/history",
             get(list_history_handler).delete(clear_history_handler),

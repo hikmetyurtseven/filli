@@ -9,7 +9,7 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 
 echo "==============================================================="
-echo "  Filli v1.0.4 - Linux Bağımlılık Yükleyici"
+echo "  Filli v1.0.5 - Linux Bağımlılık Yükleyici"
 echo "==============================================================="
 
 TARGET_USER="${SUDO_USER:-$USER}"

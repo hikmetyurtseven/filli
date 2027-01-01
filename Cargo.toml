@@ -1,6 +1,6 @@
 [package]
 name = "filli"
-version = "1.0.4"
+version = "1.0.5"
 edition = "2021"
 default-run = "filli"
 description = "Modern, fast, multi-engine SQL GUI manager (PostgreSQL, MySQL, MariaDB, SQLite, SQL Server, ClickHouse, CockroachDB) built with Rust and gemiui"

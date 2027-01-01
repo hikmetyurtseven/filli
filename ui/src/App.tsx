@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   CheckCircle2,
@@ -171,7 +171,60 @@ export default function App() {
   const [toasts, setToasts] = useState<ToastMessage[]>([])
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
-  const [externalSql, setExternalSql] = useState<string | null>(null)
+
+  // Persistent SQL editor drafts (survives tab switches, page reloads, and app restarts via fili_data)
+  const [sqlDrafts, setSqlDrafts] = useState<Record<string, string>>(() => {
+    try {
+      const raw = localStorage.getItem('filli_sql_drafts_v1')
+      return raw ? (JSON.parse(raw) as Record<string, string>) : {}
+    } catch {
+      return {}
+    }
+  })
+  const [sqlDraftSaved, setSqlDraftSaved] = useState(true)
+  const sqlSaveTimerRef = useRef<number | null>(null)
+
+  const activeSqlDraftKey = useMemo(() => {
+    if (!session.connected) return '__default__'
+    return `${session.profile_id || session.host || 'local'}:${session.engine}:${session.database}`
+  }, [session.connected, session.profile_id, session.host, session.engine, session.database])
+
+  const activeSqlText = sqlDrafts[activeSqlDraftKey] ?? ''
+
+  const handleSqlDraftChange = useCallback(
+    (nextSql: string, flushNow = false) => {
+      const key = activeSqlDraftKey
+      setSqlDrafts((prev) => {
+        const updated = { ...prev, [key]: nextSql }
+        try {
+          localStorage.setItem('filli_sql_drafts_v1', JSON.stringify(updated))
+        } catch {
+          // ignore storage quota errors
+        }
+        return updated
+      })
+
+      if (sqlSaveTimerRef.current !== null) {
+        window.clearTimeout(sqlSaveTimerRef.current)
+        sqlSaveTimerRef.current = null
+      }
+
+      if (flushNow) {
+        setSqlDraftSaved(true)
+        api.saveSqlDraft(key, nextSql).catch(() => {})
+      } else {
+        setSqlDraftSaved(false)
+        sqlSaveTimerRef.current = window.setTimeout(() => {
+          api
+            .saveSqlDraft(key, nextSql)
+            .then(() => setSqlDraftSaved(true))
+            .catch(() => {})
+          sqlSaveTimerRef.current = null
+        }, 450)
+      }
+    },
+    [activeSqlDraftKey],
+  )
 
   // Keyboard shortcut signal counters
   const [newSignal, setNewSignal] = useState(0)
@@ -268,17 +321,29 @@ export default function App() {
   useEffect(() => {
     ;(async () => {
       try {
-        const [sess, conns, hist, cfg] = await Promise.all([
+        const [sess, conns, hist, cfg, remoteDrafts] = await Promise.all([
           api.getSession(),
           api.listConnections(),
           api.listHistory(),
           api.getSettings(),
+          api.getSqlDrafts().catch(() => ({} as Record<string, string>)),
         ])
         const mergedCfg = { ...DEFAULT_SETTINGS, ...cfg }
         setSession(sess)
         setConnections(conns)
         setHistory(hist)
         setSettings(mergedCfg)
+        if (remoteDrafts && Object.keys(remoteDrafts).length > 0) {
+          setSqlDrafts((prev) => {
+            const merged = { ...remoteDrafts, ...prev }
+            try {
+              localStorage.setItem('filli_sql_drafts_v1', JSON.stringify(merged))
+            } catch {
+              // ignore
+            }
+            return merged
+          })
+        }
         applyAppearance(mergedCfg)
         if (sess.connected) {
           setActivePanel('tables')
@@ -302,6 +367,17 @@ export default function App() {
     })()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  useEffect(() => {
+    if (activePanel !== 'sql' && sqlSaveTimerRef.current !== null) {
+      window.clearTimeout(sqlSaveTimerRef.current)
+      sqlSaveTimerRef.current = null
+      api
+        .saveSqlDraft(activeSqlDraftKey, activeSqlText)
+        .then(() => setSqlDraftSaved(true))
+        .catch(() => {})
+    }
+  }, [activePanel, activeSqlDraftKey, activeSqlText])
 
   // Global keyboard shortcuts
   useEffect(() => {
@@ -387,7 +463,7 @@ export default function App() {
   }
 
   const handleOpenSql = (sqlText: string) => {
-    setExternalSql(sqlText)
+    handleSqlDraftChange(sqlText, true)
     setActivePanel('sql')
   }
 
@@ -438,7 +514,7 @@ export default function App() {
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <h1 className="text-base font-bold leading-none tracking-tight">Filli</h1>
-                <span className="text-[10px] text-muted-foreground font-mono-code">v1.0.4</span>
+                <span className="text-[10px] text-muted-foreground font-mono-code">v1.0.5</span>
               </div>
               <p className="text-[10px] text-muted-foreground mt-0.5 truncate">Evrensel SQL Yöneticisi</p>
             </div>
@@ -750,10 +826,12 @@ export default function App() {
         {activePanel === 'sql' && (
           <SqlPanel
             session={session}
+            tables={tables}
             history={history}
             autoLimit={settings.auto_limit_sql}
-            externalSql={externalSql}
-            onConsumeExternalSql={() => setExternalSql(null)}
+            sql={activeSqlText}
+            draftSaved={sqlDraftSaved}
+            onSqlChange={handleSqlDraftChange}
             onRefreshHistory={refreshHistory}
             onSchemaChanged={refreshSchemaAndTables}
             onGoToConnections={() => setActivePanel('connections')}

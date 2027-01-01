@@ -2,6 +2,7 @@ use crate::models::{AppSettings, ConnectionProfile, QueryHistoryItem};
 use anyhow::Result;
 use chrono::Utc;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -20,6 +21,8 @@ pub struct FiliDataStore {
     pub connections: Vec<ConnectionProfile>,
     #[serde(default)]
     pub history: Vec<QueryHistoryItem>,
+    #[serde(default)]
+    pub sql_drafts: HashMap<String, String>,
 }
 
 fn store_version() -> String {
@@ -33,6 +36,7 @@ impl Default for FiliDataStore {
             settings: AppSettings::default(),
             connections: Vec::new(),
             history: Vec::new(),
+            sql_drafts: HashMap::new(),
         }
     }
 }
@@ -307,6 +311,7 @@ fn migrate_legacy_v1_if_needed() -> Option<FiliDataStore> {
         settings,
         connections,
         history,
+        sql_drafts: HashMap::new(),
     })
 }
 
@@ -390,5 +395,35 @@ pub fn load_settings() -> AppSettings {
 pub fn save_settings(settings: &AppSettings) -> Result<()> {
     let mut store = load_store();
     store.settings = settings.clone();
+    save_store(&store)
+}
+
+pub fn load_sql_drafts() -> HashMap<String, String> {
+    load_store().sql_drafts
+}
+
+pub fn save_sql_draft(key: &str, sql: &str) -> Result<()> {
+    let k = key.trim();
+    if k.is_empty() || k.len() > 256 {
+        return Ok(());
+    }
+    let mut store = load_store();
+    // Limit single draft size to 512 KB and keep at most 64 draft slots
+    let clamped = if sql.len() > 512 * 1024 {
+        sql.chars().take(512 * 1024).collect()
+    } else {
+        sql.to_string()
+    };
+    store.sql_drafts.insert(k.to_string(), clamped);
+    if store.sql_drafts.len() > 64 {
+        if let Some(oldest) = store
+            .sql_drafts
+            .keys()
+            .find(|existing| existing.as_str() != k)
+            .cloned()
+        {
+            store.sql_drafts.remove(&oldest);
+        }
+    }
     save_store(&store)
 }

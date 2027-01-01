@@ -217,6 +217,12 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ sql, max_rows }),
     }),
+  getSqlDrafts: () => request<Record<string, string>>('/api/sql/drafts'),
+  saveSqlDraft: (key: string, sql: string) =>
+    request<{ ok: boolean }>('/api/sql/drafts', {
+      method: 'PUT',
+      body: JSON.stringify({ key, sql }),
+    }),
   listHistory: () => request<QueryHistoryItem[]>('/api/history'),
   clearHistory: () => request<{ ok: boolean }>('/api/history', { method: 'DELETE' }),
 

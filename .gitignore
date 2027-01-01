@@ -2,6 +2,7 @@
 /target/
 **/*.rs.bk
 *.pdb
+*.running_old
 
 # Node / Frontend
 /ui/node_modules/

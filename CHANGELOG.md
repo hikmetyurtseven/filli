@@ -1,5 +1,11 @@
 # Değişiklik Günlüğü (Changelog)
 
+## [1.0.2] - 2027-01-01
+
+### Değiştirildi
+- Uygulama pencere başlığı `Filli — PostgreSQL Yöneticisi` yerine sade ve çoklu SQL desteğiyle uyumlu **`Filli`** olarak güncellendi.
+- Tüm Windows (`Filli-Setup-1.0.2-x86_64.exe`, `filli-windows-portable-v1.0.2-x86_64.zip`) ve Linux (`filli_1.0.2_amd64.deb`, `Filli-Installer-1.0.2-x86_64.sh`, `filli-linux-portable-v1.0.2-x86_64.tar.gz`) paketleri `v1.0.2` olarak yenilendi.
+
 ## [1.0.1] - 2027-01-01
 
 ### Eklendi

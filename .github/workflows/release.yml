@@ -78,7 +78,7 @@ jobs:
           chmod 755 deb-pkg/usr/local/bin/filli
           cat << 'EOF' > deb-pkg/DEBIAN/control
           Package: filli
-          Version: 1.0.1
+          Version: 1.0.2
           Section: database
           Priority: optional
           Architecture: amd64

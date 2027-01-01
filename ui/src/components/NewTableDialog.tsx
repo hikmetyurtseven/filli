@@ -3,6 +3,7 @@ import { Loader2, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Badge } from '@/components/ui/badge'
 import {
   Dialog,
   DialogContent,
@@ -12,9 +13,9 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { api } from '@/lib/api'
-import type { NewColumnSpec } from '@/types'
+import { getEngineMeta, type NewColumnSpec, type SqlEngine } from '@/types'
 
-const PG_TYPES = [
+const SQL_TYPES = [
   'SERIAL',
   'BIGSERIAL',
   'INTEGER',
@@ -40,6 +41,7 @@ const PG_TYPES = [
 interface Props {
   open: boolean
   schema: string
+  engine: SqlEngine
   existingTables: string[]
   onOpenChange: (open: boolean) => void
   onCreated: (tableName: string) => Promise<void>
@@ -55,6 +57,7 @@ const defaultColumns = (): NewColumnSpec[] => [
 export default function NewTableDialog({
   open,
   schema,
+  engine,
   existingTables,
   onOpenChange,
   onCreated,
@@ -80,14 +83,15 @@ export default function NewTableDialog({
           columns,
           comment: comment.trim() || undefined,
           preview_only: true,
+          engine,
         })
         setPreviewSql(res.sql)
       } catch {
         setPreviewSql('')
       }
-    }, 180)
+    }, 150)
     return () => clearTimeout(timer)
-  }, [open, schema, tableName, columns, comment])
+  }, [open, schema, engine, tableName, columns, comment])
 
   const updateCol = (idx: number, patch: Partial<NewColumnSpec>) => {
     setColumns((prev) => prev.map((c, i) => (i === idx ? { ...c, ...patch } : c)))
@@ -123,6 +127,7 @@ export default function NewTableDialog({
         table_name: tableName.trim(),
         columns,
         comment: comment.trim() || undefined,
+        engine,
       })
       onToast('Tablo oluşturuldu', res.message || `${tableName} eklendi.`, 'success')
       const createdName = tableName.trim()
@@ -138,13 +143,20 @@ export default function NewTableDialog({
     }
   }
 
+  const meta = getEngineMeta(engine)
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-4xl">
         <DialogHeader>
-          <DialogTitle>Yeni Tablo Oluştur ({schema})</DialogTitle>
+          <DialogTitle className="flex items-center gap-2">
+            <span>Yeni Tablo Oluştur ({schema})</span>
+            <Badge variant="outline" style={{ borderColor: meta.badgeColor }}>
+              {meta.label}
+            </Badge>
+          </DialogTitle>
           <DialogDescription>
-            Sütunları, veri tiplerini ve kısıtlamaları görsel olarak tanımlayın; SQL sorgusu otomatik hazırlanır.
+            Sütunları tanımlayın; seçtiğiniz veri tipleri aktif SQL motorunun ({meta.label}) sözdizimine otomatik uyarlanır.
           </DialogDescription>
         </DialogHeader>
 
@@ -209,7 +221,7 @@ export default function NewTableDialog({
                           onChange={(e) => updateCol(idx, { data_type: e.target.value })}
                           className="h-8 px-2 text-xs font-mono-code bg-background border border-input rounded-md"
                         >
-                          {PG_TYPES.map((t) => (
+                          {SQL_TYPES.map((t) => (
                             <option key={t} value={t}>{t}</option>
                           ))}
                         </select>
@@ -297,7 +309,9 @@ export default function NewTableDialog({
 
           {previewSql && (
             <div className="rounded-md bg-muted/60 border p-3">
-              <p className="text-[11px] font-medium text-muted-foreground mb-1">Canlı SQL Önizlemesi</p>
+              <p className="text-[11px] font-medium text-muted-foreground mb-1">
+                Canlı {meta.shortLabel} DDL Önizlemesi
+              </p>
               <pre className="text-xs font-mono-code whitespace-pre-wrap">{previewSql}</pre>
             </div>
           )}

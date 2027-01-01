@@ -1,21 +1,71 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SqlEngine {
+    Postgres,
+    Mysql,
+    Mariadb,
+    Sqlite,
+    Mssql,
+    Clickhouse,
+    Cockroachdb,
+}
+
+impl Default for SqlEngine {
+    fn default() -> Self {
+        Self::Postgres
+    }
+}
+
+impl SqlEngine {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Postgres => "postgres",
+            Self::Mysql => "mysql",
+            Self::Mariadb => "mariadb",
+            Self::Sqlite => "sqlite",
+            Self::Mssql => "mssql",
+            Self::Clickhouse => "clickhouse",
+            Self::Cockroachdb => "cockroachdb",
+        }
+    }
+
+    pub fn default_port(&self) -> u16 {
+        match self {
+            Self::Postgres => 5432,
+            Self::Mysql | Self::Mariadb => 3306,
+            Self::Sqlite => 0,
+            Self::Mssql => 1433,
+            Self::Clickhouse => 8123,
+            Self::Cockroachdb => 26257,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ConnectionProfile {
     pub id: String,
+    #[serde(default)]
+    pub engine: SqlEngine,
     pub name: String,
+    #[serde(default)]
     pub host: String,
+    #[serde(default = "default_pg_port")]
     pub port: u16,
+    #[serde(default)]
     pub username: String,
     #[serde(default)]
     pub password: String,
     #[serde(default = "default_database")]
     pub database: String,
+    #[serde(default)]
+    pub file_path: Option<String>,
     #[serde(default = "default_ssl_mode")]
-    pub ssl_mode: String, // "disable" | "prefer" | "require"
+    pub ssl_mode: String,
     #[serde(default = "default_env")]
-    pub environment: String, // "local" | "development" | "production"
+    pub environment: String,
     #[serde(default)]
     pub color: Option<String>,
     #[serde(default)]
@@ -24,6 +74,9 @@ pub struct ConnectionProfile {
     pub last_connected_at: Option<String>,
 }
 
+fn default_pg_port() -> u16 {
+    5432
+}
 fn default_database() -> String {
     "postgres".to_string()
 }
@@ -36,13 +89,20 @@ fn default_env() -> String {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ConnectionTestRequest {
+    #[serde(default)]
+    pub engine: SqlEngine,
+    #[serde(default)]
     pub host: String,
+    #[serde(default)]
     pub port: u16,
+    #[serde(default)]
     pub username: String,
     #[serde(default)]
     pub password: String,
-    #[serde(default = "default_database")]
+    #[serde(default)]
     pub database: String,
+    #[serde(default)]
+    pub file_path: Option<String>,
     #[serde(default = "default_ssl_mode")]
     pub ssl_mode: String,
 }
@@ -70,12 +130,14 @@ pub struct ConnectRequest {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ActiveSessionInfo {
     pub connected: bool,
+    pub engine: SqlEngine,
     pub profile_id: Option<String>,
     pub name: String,
     pub host: String,
     pub port: u16,
     pub username: String,
     pub database: String,
+    pub file_path: Option<String>,
     pub ssl_mode: String,
     pub environment: String,
     pub version: Option<String>,
@@ -109,6 +171,12 @@ pub struct CreateDatabaseRequest {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RenameDatabaseRequest {
+    pub old_name: String,
+    pub new_name: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DropDatabaseRequest {
     pub name: String,
     #[serde(default)]
@@ -119,7 +187,7 @@ pub struct DropDatabaseRequest {
 pub struct TableInfo {
     pub schema: String,
     pub name: String,
-    pub table_type: String, // "BASE TABLE" | "VIEW" | "MATERIALIZED VIEW"
+    pub table_type: String,
     pub estimated_rows: i64,
     pub size_pretty: String,
     pub size_bytes: i64,
@@ -172,7 +240,7 @@ pub struct TableStructureResponse {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FilterRule {
     pub column: String,
-    pub operator: String, // "=" | "!=" | "ILIKE" | "LIKE" | ">" | ">=" | "<" | "<=" | "IS NULL" | "IS NOT NULL" | "IN"
+    pub operator: String,
     #[serde(default)]
     pub value: String,
 }
@@ -188,7 +256,7 @@ pub struct TableDataRequest {
     #[serde(default)]
     pub order_by: Option<String>,
     #[serde(default)]
-    pub order_dir: Option<String>, // "ASC" | "DESC"
+    pub order_dir: Option<String>,
     #[serde(default)]
     pub filters: Vec<FilterRule>,
     #[serde(default)]
@@ -287,10 +355,21 @@ pub struct CreateTableRequest {
     pub comment: Option<String>,
     #[serde(default)]
     pub preview_only: bool,
+    #[serde(default)]
+    pub engine: Option<SqlEngine>,
 }
 
 fn default_public() -> String {
     "public".to_string()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DuplicateTableRequest {
+    pub schema: String,
+    pub table: String,
+    pub new_name: String,
+    #[serde(default = "default_true")]
+    pub include_data: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -343,7 +422,7 @@ pub struct SqlExecuteRequest {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SqlStatementResult {
-    pub kind: String, // "rows" | "command"
+    pub kind: String,
     pub columns: Vec<String>,
     pub rows: Vec<Vec<Option<String>>>,
     pub row_count: u64,
@@ -362,6 +441,8 @@ pub struct SqlExecuteResponse {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct QueryHistoryItem {
     pub id: String,
+    #[serde(default)]
+    pub engine: SqlEngine,
     pub sql: String,
     pub database: String,
     pub connection_name: String,
@@ -376,7 +457,7 @@ pub struct QueryHistoryItem {
 pub struct ExportRequest {
     pub schema: String,
     pub table: String,
-    pub format: String, // "csv" | "json" | "sql"
+    pub format: String,
     #[serde(default)]
     pub filters: Vec<FilterRule>,
     #[serde(default)]
@@ -395,24 +476,59 @@ pub struct ExportResponse {
 pub struct ImportRowsRequest {
     pub schema: String,
     pub table: String,
-    pub format: String, // "json" | "csv"
+    pub format: String,
     pub content: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AppSettings {
     #[serde(default = "default_theme")]
-    pub theme: String, // "default" | "dark" | "github" | "dracula"
+    pub theme: String,
+    #[serde(default = "default_accent")]
+    pub accent_color: String,
+    #[serde(default = "default_normal")]
+    pub font_scale: String,
+    #[serde(default = "default_normal")]
+    pub grid_density: String,
+    #[serde(default = "default_left")]
+    pub sidebar_position: String,
+    #[serde(default)]
+    pub striped_rows: bool,
+    #[serde(default = "default_true")]
+    pub show_cell_borders: bool,
+    #[serde(default = "default_modern")]
+    pub border_radius: String,
+    #[serde(default = "default_jetbrains")]
+    pub code_font: String,
     #[serde(default = "default_page_size")]
     pub default_page_size: i64,
     #[serde(default = "default_true")]
     pub confirm_dangerous_actions: bool,
     #[serde(default = "default_true")]
     pub auto_limit_sql: bool,
+    #[serde(default = "default_true")]
+    pub auto_check_updates: bool,
+    #[serde(default = "default_true")]
+    pub auto_check_dependencies: bool,
 }
 
 fn default_theme() -> String {
     "dark".to_string()
+}
+fn default_accent() -> String {
+    "theme".to_string()
+}
+fn default_normal() -> String {
+    "normal".to_string()
+}
+fn default_left() -> String {
+    "left".to_string()
+}
+fn default_modern() -> String {
+    "modern".to_string()
+}
+fn default_jetbrains() -> String {
+    "jetbrains".to_string()
 }
 fn default_page_size() -> i64 {
     100
@@ -422,9 +538,19 @@ impl Default for AppSettings {
     fn default() -> Self {
         Self {
             theme: default_theme(),
+            accent_color: default_accent(),
+            font_scale: default_normal(),
+            grid_density: default_normal(),
+            sidebar_position: default_left(),
+            striped_rows: false,
+            show_cell_borders: true,
+            border_radius: default_modern(),
+            code_font: default_jetbrains(),
             default_page_size: default_page_size(),
             confirm_dangerous_actions: true,
             auto_limit_sql: true,
+            auto_check_updates: true,
+            auto_check_dependencies: true,
         }
     }
 }
@@ -436,10 +562,120 @@ pub struct ParseUrlRequest {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ParseUrlResponse {
+    pub engine: SqlEngine,
     pub host: String,
     pub port: u16,
     pub username: String,
     pub password: String,
     pub database: String,
+    pub file_path: Option<String>,
     pub ssl_mode: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DependencyItem {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub required: bool,
+    pub installed: bool,
+    pub version: Option<String>,
+    pub install_hint: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SystemCheckResponse {
+    pub current_version: String,
+    pub latest_version: Option<String>,
+    pub update_available: bool,
+    pub release_url: Option<String>,
+    pub download_url: Option<String>,
+    pub release_notes: Option<String>,
+    pub dependencies_ok: bool,
+    pub missing_count: usize,
+    pub dependencies: Vec<DependencyItem>,
+    pub data_dir: String,
+    pub data_file: String,
+    pub os_name: String,
+    pub os_arch: String,
+    pub checked_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RemoteSshConfig {
+    pub host: String,
+    #[serde(default = "default_ssh_port")]
+    pub port: u16,
+    #[serde(default = "default_root")]
+    pub username: String,
+    #[serde(default = "default_pw_auth")]
+    pub auth_type: String,
+    #[serde(default)]
+    pub password: Option<String>,
+    #[serde(default)]
+    pub private_key_path: Option<String>,
+    #[serde(default = "default_true")]
+    pub use_sudo: bool,
+}
+
+fn default_ssh_port() -> u16 {
+    22
+}
+fn default_root() -> String {
+    "root".to_string()
+}
+fn default_pw_auth() -> String {
+    "password".to_string()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DetectedSystemInfo {
+    pub ok: bool,
+    pub target: String,
+    pub os_id: String,
+    pub os_name: String,
+    pub os_version: String,
+    pub arch: String,
+    pub package_manager: String,
+    pub disk_free: Option<String>,
+    pub ram_total: Option<String>,
+    pub installed_engines: Vec<String>,
+    pub message: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SqlInstallRequest {
+    pub target: String, // "local" | "remote"
+    pub engine: SqlEngine,
+    #[serde(default)]
+    pub version: Option<String>,
+    #[serde(default)]
+    pub port: u16,
+    #[serde(default)]
+    pub admin_password: String,
+    #[serde(default)]
+    pub initial_database: Option<String>,
+    #[serde(default)]
+    pub allow_remote: bool,
+    #[serde(default = "default_true")]
+    pub auto_start: bool,
+    #[serde(default = "default_true")]
+    pub auto_add_connection: bool,
+    #[serde(default)]
+    pub sqlite_file_name: Option<String>,
+    #[serde(default)]
+    pub remote: Option<RemoteSshConfig>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InstallJobStatus {
+    pub id: String,
+    pub engine: SqlEngine,
+    pub target: String,
+    pub status: String, // "running" | "completed" | "failed"
+    pub progress: u8,
+    pub step: String,
+    pub logs: Vec<String>,
+    pub error: Option<String>,
+    pub created_profile_id: Option<String>,
 }

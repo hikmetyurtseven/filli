@@ -17,11 +17,7 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            artifact_name: filli-windows-x86_64
-            binary: target/release/filli.exe
           - os: ubuntu-latest
-            artifact_name: filli-linux-x86_64
-            binary: target/release/filli
 
     runs-on: ${{ matrix.os }}
 
@@ -33,12 +29,12 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config libssl-dev
+          sudo apt-get install -y build-essential pkg-config libssl-dev dpkg-dev
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
@@ -49,40 +45,74 @@ jobs:
           npm install
           npm run build
 
-      - name: Build Rust release binary
-        run: cargo build --release
+      - name: Build Filli release binary
+        run: cargo build --release --bin filli
 
-      - name: Package Windows release
+      - name: Build & Package Windows (Portable + Setup Installer)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path dist-pkg | Out-Null
-          Copy-Item target/release/filli.exe dist-pkg/
-          Copy-Item LICENSE, README.md dist-pkg/
-          Compress-Archive -Path dist-pkg/* -DestinationPath "${{ matrix.artifact_name }}.zip" -Force
+          cargo build --release --bin filli_setup --features windows-installer
+          New-Item -ItemType Directory -Force -Path dist-win/portable/fili_data/databases | Out-Null
+          Copy-Item target/release/filli.exe dist-win/portable/filli.exe
+          Copy-Item scripts/bagimliliklari_yukle.cmd dist-win/portable/bagimliliklari_yukle.cmd
+          Copy-Item LICENSE, README.md dist-win/portable/
+          Compress-Archive -Path dist-win/portable/* -DestinationPath "filli-windows-portable-x86_64.zip" -Force
+          Copy-Item target/release/filli_setup.exe "Filli-Setup-x86_64.exe" -Force
 
-      - name: Package Linux release
+      - name: Build & Package Linux (Portable + .deb Installer)
         if: runner.os == 'Linux'
         run: |
-          mkdir -p dist-pkg
-          cp target/release/filli dist-pkg/
-          chmod +x dist-pkg/filli
-          cp LICENSE README.md dist-pkg/
-          tar -czvf "${{ matrix.artifact_name }}.tar.gz" -C dist-pkg .
+          mkdir -p dist-lin/portable/fili_data/databases
+          cp target/release/filli dist-lin/portable/filli
+          cp scripts/bagimliliklari_yukle.sh dist-lin/portable/bagimliliklari_yukle.sh
+          chmod +x dist-lin/portable/filli dist-lin/portable/bagimliliklari_yukle.sh
+          cp LICENSE README.md dist-lin/portable/
+          tar -czvf "filli-linux-portable-x86_64.tar.gz" -C dist-lin/portable .
 
-      - name: Upload artifact
+          mkdir -p deb-pkg/DEBIAN deb-pkg/opt/filli/fili_data/databases deb-pkg/usr/local/bin deb-pkg/usr/share/applications
+          cp target/release/filli deb-pkg/opt/filli/filli
+          chmod 755 deb-pkg/opt/filli/filli
+          chmod -R 777 deb-pkg/opt/filli/fili_data
+          printf '#!/bin/sh\nexec /opt/filli/filli "$@"\n' > deb-pkg/usr/local/bin/filli
+          chmod 755 deb-pkg/usr/local/bin/filli
+          cat << 'EOF' > deb-pkg/DEBIAN/control
+          Package: filli
+          Version: 1.0.1
+          Section: database
+          Priority: optional
+          Architecture: amd64
+          Depends: libssl3 | libssl1.1, ca-certificates, curl, tar, openssh-client, xdg-utils
+          Maintainer: Hikmet Yurtseven
+          Description: Filli - Modern Universal SQL GUI Manager built with Rust
+          EOF
+          sed -i 's/^          //' deb-pkg/DEBIAN/control
+          dpkg-deb --build deb-pkg filli_amd64.deb
+
+      - name: Upload Windows artifacts
+        if: runner.os == 'Windows'
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact_name }}
+          name: filli-windows-x86_64
           path: |
-            ${{ matrix.artifact_name }}.zip
-            ${{ matrix.artifact_name }}.tar.gz
-          if-no-files-found: error
+            Filli-Setup-x86_64.exe
+            filli-windows-portable-x86_64.zip
+
+      - name: Upload Linux artifacts
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: filli-linux-x86_64
+          path: |
+            filli_amd64.deb
+            filli-linux-portable-x86_64.tar.gz
 
       - name: Attach to GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            ${{ matrix.artifact_name }}.zip
-            ${{ matrix.artifact_name }}.tar.gz
+            Filli-Setup-x86_64.exe
+            filli-windows-portable-x86_64.zip
+            filli_amd64.deb
+            filli-linux-portable-x86_64.tar.gz

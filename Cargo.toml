@@ -1,21 +1,53 @@
 [package]
 name = "filli"
-version = "1.0.0"
+version = "1.0.1"
 edition = "2021"
-description = "Modern, fast, and easy-to-use PostgreSQL GUI manager built with Rust and gemiui design system"
+default-run = "filli"
+description = "Modern, fast, multi-engine SQL GUI manager (PostgreSQL, MySQL, MariaDB, SQLite, SQL Server, ClickHouse, CockroachDB) built with Rust and gemiui"
 license = "MIT"
 readme = "README.md"
 authors = ["Hikmet Yurtseven"]
-keywords = ["postgresql", "postgres", "database", "gui", "sql"]
-categories = ["database", "command-line-utilities"]
+keywords = ["sql", "postgresql", "mysql", "sqlite", "mssql"]
+categories = ["database", "gui"]
+
+[[bin]]
+name = "filli"
+path = "src/main.rs"
+
+[[bin]]
+name = "filli_setup"
+path = "src/bin/filli_setup.rs"
+required-features = ["windows-installer"]
+
+[features]
+default = []
+windows-installer = []
 
 [dependencies]
 axum = { version = "0.7", features = ["json"] }
 tokio = { version = "1", features = ["full"] }
+tokio-util = { version = "0.7", features = ["compat"] }
+futures-util = "0.3"
+
+# PostgreSQL & CockroachDB
 tokio-postgres = { version = "0.7", features = ["with-chrono-0_4", "with-serde_json-1", "with-uuid-1"] }
 postgres-native-tls = "0.5"
-native-tls = "0.2"
 postgres-types = { version = "0.2", features = ["derive"] }
+
+# MySQL & MariaDB
+mysql_async = { version = "0.37", default-features = false, features = ["minimal-rust", "derive", "native-tls-tls", "chrono"] }
+
+# SQLite (bundled zero-dependency C engine)
+rusqlite = { version = "0.44", default-features = false, features = ["bundled", "column_decltype", "chrono", "serde_json"] }
+
+# Microsoft SQL Server (T-SQL / TDS)
+tiberius = { version = "0.13", default-features = false, features = ["tds80", "native-tls", "chrono", "sql-browser-tokio", "rust_decimal"] }
+rust_decimal = "1"
+
+# HTTP client (ClickHouse SQL over HTTP + GitHub Update Checker + Self-Updater)
+reqwest = { version = "0.13", default-features = false, features = ["json", "native-tls", "charset", "stream"] }
+
+native-tls = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 uuid = { version = "1", features = ["v4", "serde"] }

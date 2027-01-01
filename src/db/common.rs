@@ -38,6 +38,20 @@ pub fn quote_literal(s: &str) -> String {
     format!("'{}'", s.replace('\'', "''"))
 }
 
+/// Engine-aware SQL string literal quoting (escapes backslashes for MySQL/MariaDB/ClickHouse).
+pub fn quote_literal_for(engine: SqlEngine, s: &str) -> String {
+    match engine {
+        SqlEngine::Mysql | SqlEngine::Mariadb | SqlEngine::Clickhouse => {
+            let escaped = s
+                .replace('\0', "")
+                .replace('\\', "\\\\")
+                .replace('\'', "''");
+            format!("'{}'", escaped)
+        }
+        _ => format!("'{}'", s.replace('\0', "").replace('\'', "''")),
+    }
+}
+
 pub fn qualify_table(engine: SqlEngine, schema: &str, table: &str) -> String {
     let s = schema.trim();
     match engine {
@@ -83,32 +97,34 @@ pub fn json_to_sql_literal(engine: SqlEngine, v: &Value, col_type: Option<&str>)
                 };
             }
             let lower_type = col_type.unwrap_or("").to_lowercase();
+            let ql = quote_literal_for(engine, s);
             if matches!(engine, SqlEngine::Postgres | SqlEngine::Cockroachdb) {
                 if lower_type.contains("jsonb") {
-                    return format!("{}::jsonb", quote_literal(s));
+                    return format!("{}::jsonb", ql);
                 } else if lower_type == "json" {
-                    return format!("{}::json", quote_literal(s));
+                    return format!("{}::json", ql);
                 } else if lower_type.contains("uuid") {
-                    return format!("{}::uuid", quote_literal(s));
+                    return format!("{}::uuid", ql);
                 }
             }
             if engine == SqlEngine::Mssql {
-                format!("N{}", quote_literal(s))
+                format!("N{}", ql)
             } else {
-                quote_literal(s)
+                ql
             }
         }
         Value::Array(_) | Value::Object(_) => {
             let s = serde_json::to_string(v).unwrap_or_else(|_| "{}".to_string());
             let lower_type = col_type.unwrap_or("").to_lowercase();
+            let ql = quote_literal_for(engine, &s);
             if matches!(engine, SqlEngine::Postgres | SqlEngine::Cockroachdb) {
                 if lower_type.contains("jsonb") {
-                    return format!("{}::jsonb", quote_literal(&s));
+                    return format!("{}::jsonb", ql);
                 } else if lower_type == "json" {
-                    return format!("{}::json", quote_literal(&s));
+                    return format!("{}::json", ql);
                 }
             }
-            quote_literal(&s)
+            ql
         }
     }
 }
@@ -125,11 +141,12 @@ fn cast_col_to_text(engine: SqlEngine, expr: &str) -> String {
 
 fn case_insensitive_like(engine: SqlEngine, expr: &str, pattern: &str) -> String {
     let text_expr = cast_col_to_text(engine, expr);
+    let ql = quote_literal_for(engine, pattern);
     match engine {
         SqlEngine::Postgres | SqlEngine::Cockroachdb | SqlEngine::Clickhouse => {
-            format!("{} ILIKE {}", text_expr, quote_literal(pattern))
+            format!("{} ILIKE {}", text_expr, ql)
         }
-        _ => format!("LOWER({}) LIKE LOWER({})", text_expr, quote_literal(pattern)),
+        _ => format!("LOWER({}) LIKE LOWER({})", text_expr, ql),
     }
 }
 
@@ -155,13 +172,13 @@ pub fn build_where_clause(
             "IS NULL" => format!("{} IS NULL", col),
             "IS NOT NULL" => format!("{} IS NOT NULL", col),
             "ILIKE" => case_insensitive_like(engine, &col, &format!("%{}%", f.value)),
-            "LIKE" => format!("{} LIKE {}", text_col, quote_literal(&format!("%{}%", f.value))),
+            "LIKE" => format!("{} LIKE {}", text_col, quote_literal_for(engine, &format!("%{}%", f.value))),
             "STARTS WITH" => case_insensitive_like(engine, &col, &format!("{}%", f.value)),
             "IN" => {
                 let items: Vec<String> = f
                     .value
                     .split(',')
-                    .map(|x| quote_literal(x.trim()))
+                    .map(|x| quote_literal_for(engine, x.trim()))
                     .collect();
                 if items.is_empty() {
                     continue;
@@ -170,7 +187,7 @@ pub fn build_where_clause(
             }
             "=" | "!=" | "<>" | ">" | ">=" | "<" | "<=" => {
                 let safe_op = if op == "!=" { "<>" } else { op.as_str() };
-                format!("{} {} {}", text_col, safe_op, quote_literal(&f.value))
+                format!("{} {} {}", text_col, safe_op, quote_literal_for(engine, &f.value))
             }
             _ => case_insensitive_like(engine, &col, &format!("%{}%", f.value)),
         };

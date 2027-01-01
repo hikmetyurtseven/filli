@@ -438,7 +438,7 @@ export default function App() {
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <h1 className="text-base font-bold leading-none tracking-tight">Filli</h1>
-                <span className="text-[10px] text-muted-foreground font-mono-code">v1.0.3</span>
+                <span className="text-[10px] text-muted-foreground font-mono-code">v1.0.4</span>
               </div>
               <p className="text-[10px] text-muted-foreground mt-0.5 truncate">Evrensel SQL Yöneticisi</p>
             </div>
@@ -629,6 +629,7 @@ export default function App() {
                                     database: c.database,
                                     file_path: c.file_path,
                                     ssl_mode: c.ssl_mode,
+                                    allow_invalid_certs: Boolean(c.allow_invalid_certs),
                                   },
                                 })
                                 await handleConnected(info)

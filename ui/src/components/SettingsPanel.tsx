@@ -191,7 +191,7 @@ export default function SettingsPanel({
                   <div>
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-semibold text-sm">
-                        Filli v{systemStatus?.current_version || '1.0.3'}
+                        Filli v{systemStatus?.current_version || '1.0.4'}
                       </span>
                       {systemStatus?.update_available ? (
                         <Badge variant="warning">
@@ -534,7 +534,7 @@ export default function SettingsPanel({
             <div className="bg-muted/40 p-4 rounded-lg border space-y-2 text-xs">
               <div className="flex items-center justify-between">
                 <span className="text-muted-foreground">Uygulama Sürümü</span>
-                <span className="font-semibold">Filli v{systemStatus?.current_version || '1.0.3'}</span>
+                <span className="font-semibold">Filli v{systemStatus?.current_version || '1.0.4'}</span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-muted-foreground">Desteklenen SQL Motorları</span>

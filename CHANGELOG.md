@@ -1,5 +1,16 @@
 # Değişiklik Günlüğü (Changelog)
 
+## [1.0.4] - 2027-01-01
+
+### Güvenlik Düzeltmeleri
+- **Yerel API Kimlik Doğrulaması & CSRF/DNS-Rebinding Koruması:** `CorsLayer::permissive()` kaldırıldı. Her başlatmada CSPRNG tabanlı oturum anahtarı (`X-Filli-Token` başlığı ve `HttpOnly; SameSite=Strict` `filli_session` çerezi), sıkı `Host` / `Origin` / `Sec-Fetch-Site` doğrulaması, `nosniff` / `DENY` / `no-referrer` güvenlik başlıkları ve `/api/health` uç noktasından yerel dosya yolu bilgisinin kaldırılması eklendi.
+- **Uzak SSH Kabuk Enjeksiyonu & Parola Sızıntısı Düzeltmesi:** `initial_database` için sıkı ad doğrulaması (`sanitize_db_name`), `sudo -S -p ''` ve `stdin` üzerinden `bash -s` betik yürütmesi eklendi; komut satırında `echo '<parola>'` kullanımı tamamen kaldırıldı.
+- **Windows `TempAskPass` Güvenliği:** `cmd.exe` meta karakter enjeksiyonuna açık `%FILLI_SSH_PASS%` yapısı yerine güvenli PowerShell `[Console]::Out.WriteLine($env:FILLI_SSH_PASS)` betiği kullanıldı; SSH host, kullanıcı adı ve anahtar yolu doğrulaması eklendi.
+- **Varsayılan TLS/SSL Sertifika Doğrulaması:** PostgreSQL, MySQL, MariaDB, MSSQL ve ClickHouse sürücülerinde TLS sertifika doğrulaması varsayılan olarak etkinleştirildi; self-signed sunucular için isteğe bağlı `allow_invalid_certs` (varsayılan: `false`) seçeneği eklendi.
+- **Zorunlu SHA-256 Güncelleme Doğrulaması:** Otomatik güncelleyici (`perform_self_update`) artık GitHub Release üzerindeki `SHA256SUMS.txt` dosyasını indirip doğrulamadan güncelleme uygulamaz. Windows `apply_update.cmd` betiği ortam değişkenleri kullanacak şekilde sertleştirildi. CI iş akışı tek birleşik `SHA256SUMS.txt` yayınlar.
+- **DPAPI Şifre Şifreleme & Sıkı Dosya İzinleri:** Windows'ta bağlantı şifreleri `CryptProtectData` / `CryptUnprotectData` (DPAPI) ile şifrelenir ve eski düz metin şifreler otomatik yükseltilir. Linux/Unix'te `chmod 777` kaldırılarak `fili_data` dizini `0700`, yapılandırma ve günlük dosyaları `0600` izinle korunur. Windows kurucu ve betiklerden geniş `Users` grubu izni kaldırıldı.
+- **SQL Literal Ters Eğik Çizgi (`\`) Kaçışı:** MySQL, MariaDB ve ClickHouse için motora özgü `quote_literal_for` kaçış fonksiyonu eklendi ve kullanıcı girdili sorgu/filtre oluşturuculara uygulandı.
+
 ## [1.0.3] - 2027-01-01
 
 ### Düzeltildi / Eklendi

@@ -68,6 +68,7 @@ const emptyForm = (engine: SqlEngine = 'postgres'): ConnectionProfile => {
     database: meta.defaultDatabase,
     file_path: meta.isFileBased ? 'yerel_uygulama.db' : '',
     ssl_mode: meta.isFileBased ? 'disable' : 'prefer',
+    allow_invalid_certs: false,
     environment: 'local',
     color: meta.badgeColor,
     remember_password: true,
@@ -180,6 +181,7 @@ export default function ConnectionsPanel({
     database: (c.database || '').trim() || getEngineMeta(c.engine).defaultDatabase,
     file_path: c.file_path?.trim() || undefined,
     ssl_mode: c.ssl_mode || 'prefer',
+    allow_invalid_certs: Boolean(c.allow_invalid_certs),
   })
 
   const handleTest = async () => {
@@ -783,9 +785,23 @@ export default function ConnectionsPanel({
                       onChange={(e) => setForm({ ...form, remember_password: e.target.checked })}
                       className="rounded border-input"
                     />
-                    Şifreyi fili_data içinde hatırla
+                    Şifreyi fili_data içinde hatırla (Windows&apos;ta DPAPI şifreli)
                   </label>
                 </div>
+
+                {form.ssl_mode !== 'disable' && (
+                  <div className="col-span-2">
+                    <label className="flex items-center gap-2 text-[11px] text-muted-foreground cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(form.allow_invalid_certs)}
+                        onChange={(e) => setForm({ ...form, allow_invalid_certs: e.target.checked })}
+                        className="rounded border-input"
+                      />
+                      Doğrulanmamış / self-signed TLS sertifikalarına izin ver (önerilmez, yalnızca güvenilir özel sunucular için)
+                    </label>
+                  </div>
+                )}
               </div>
             )}
 

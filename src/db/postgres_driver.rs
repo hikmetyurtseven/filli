@@ -34,10 +34,11 @@ pub async fn connect_client(params: &ConnectionTestRequest) -> Result<Client> {
     cfg.application_name("Filli");
 
     let mode = params.ssl_mode.to_lowercase();
+    let allow_invalid = params.allow_invalid_certs;
     match mode.as_str() {
         "require" => {
             let tls_builder = TlsConnector::builder()
-                .danger_accept_invalid_certs(true)
+                .danger_accept_invalid_certs(allow_invalid)
                 .build()
                 .context("TLS yapılandırılamadı")?;
             let connector = MakeTlsConnector::new(tls_builder);
@@ -52,7 +53,7 @@ pub async fn connect_client(params: &ConnectionTestRequest) -> Result<Client> {
         }
         "prefer" => {
             if let Ok(tls) = TlsConnector::builder()
-                .danger_accept_invalid_certs(true)
+                .danger_accept_invalid_certs(allow_invalid)
                 .build()
             {
                 let connector = MakeTlsConnector::new(tls);

@@ -108,6 +108,7 @@ export interface ConnectionProfile {
   database: string
   file_path?: string
   ssl_mode: 'disable' | 'prefer' | 'require'
+  allow_invalid_certs?: boolean
   environment: 'local' | 'development' | 'production'
   color?: string | null
   remember_password: boolean
@@ -123,6 +124,7 @@ export interface ConnectionTestRequest {
   database: string
   file_path?: string
   ssl_mode: string
+  allow_invalid_certs?: boolean
 }
 
 export interface ConnectionTestResponse {

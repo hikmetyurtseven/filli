@@ -31,7 +31,9 @@ pub async fn connect_client(params: &ConnectionTestRequest) -> Result<MssqlClien
         cfg.database(params.database.trim());
     }
     cfg.application_name("Filli");
-    cfg.trust_cert();
+    if params.allow_invalid_certs {
+        cfg.trust_cert();
+    }
 
     match params.ssl_mode.to_lowercase().as_str() {
         "require" => cfg.encryption(EncryptionLevel::Required),

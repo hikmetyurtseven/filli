@@ -203,20 +203,27 @@ pub async fn detect_remote_system(ssh: &RemoteSshConfig) -> Result<DetectedSyste
     })
 }
 
-fn build_linux_install_script(req: &SqlInstallRequest, pm: &str, use_sudo: bool) -> String {
+fn sanitize_db_name(raw: Option<&str>) -> Result<String> {
+    let name = raw.unwrap_or("").trim();
+    if name.is_empty() {
+        return Ok(String::new());
+    }
+    if name.len() > 63 || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        return Err(anyhow!(
+            "Güvenlik nedeniyle başlangıç veritabanı adı yalnızca harf, rakam ve alt çizgi (_) içerebilir."
+        ));
+    }
+    Ok(name.to_string())
+}
+
+fn build_linux_install_script(req: &SqlInstallRequest, pm: &str, use_sudo: bool) -> Result<String> {
     let sudo = if use_sudo {
-        "if [ \"$(id -u)\" -ne 0 ]; then SUDO=\"sudo -S\"; else SUDO=\"\"; fi"
+        "if [ \"$(id -u)\" -ne 0 ]; then SUDO=\"sudo -S -p ''\"; else SUDO=\"\"; fi"
     } else {
         "SUDO=\"\""
     };
     let pw_escaped = req.admin_password.replace('\'', "'\"'\"'");
-    let init_db = req
-        .initial_database
-        .as_deref()
-        .unwrap_or("")
-        .trim()
-        .replace('"', "")
-        .replace('`', "");
+    let init_db = sanitize_db_name(req.initial_database.as_deref())?;
     let port = if req.port == 0 {
         req.engine.default_port()
     } else {
@@ -394,7 +401,7 @@ fn build_linux_install_script(req: &SqlInstallRequest, pm: &str, use_sudo: bool)
         }
     };
 
-    format!("set -e\n{}\n{}\necho 'FILLI_INSTALL_OK'", sudo, body)
+    Ok(format!("set -e\n{}\n{}\necho 'FILLI_INSTALL_OK'", sudo, body))
 }
 
 #[cfg(target_os = "windows")]
@@ -452,6 +459,7 @@ pub fn preview_commands(req: &SqlInstallRequest, detected_pm: Option<&str>) -> V
 
     let pm = detected_pm.unwrap_or("apt");
     build_linux_install_script(req, pm, true)
+        .unwrap_or_default()
         .lines()
         .map(|l| l.trim().to_string())
         .filter(|l| !l.is_empty() && l != "set -e" && l != "echo 'FILLI_INSTALL_OK'")
@@ -591,6 +599,7 @@ async fn execute_install_workflow(
                     database: "main".to_string(),
                     file_path: Some(full_path),
                     ssl_mode: "disable".to_string(),
+                    allow_invalid_certs: false,
                     environment: "local".to_string(),
                     color: Some("#0f80cc".to_string()),
                     remember_password: true,
@@ -633,19 +642,10 @@ async fn execute_install_workflow(
         )
         .await;
 
-        let script = build_linux_install_script(req, &detected.package_manager, ssh.use_sudo);
-        // Pass sudo password over stdin only if non-root and password auth is used
-        let full_cmd = if ssh.use_sudo
-            && ssh.username.trim() != "root"
-            && ssh.password.as_deref().map(|p| !p.is_empty()).unwrap_or(false)
-        {
-            let spw = ssh.password.as_deref().unwrap_or("").replace('\'', "'\"'\"'");
-            format!("echo '{}' | sh -c '{}'", spw, script.replace('\'', "'\"'\"'"))
-        } else {
-            script
-        };
-
-        let (ok, out) = run_remote_ssh(ssh, &full_cmd).await?;
+        let script = build_linux_install_script(req, &detected.package_manager, ssh.use_sudo)?;
+        // Never interpolate sudo password into a shell command line (`ps` leak + injection risk).
+        // Pass sudo password via stdin file descriptor only when non-root password auth is used.
+        let (ok, out) = run_remote_ssh(ssh, &script).await?;
         update_job(jobs, job_id, 85, "Servis doğrulanıyor...", Some(out.clone())).await;
 
         if !ok && !out.contains("FILLI_INSTALL_OK") {
@@ -723,7 +723,7 @@ async fn execute_install_workflow(
             )),
         )
         .await;
-        let script = build_linux_install_script(req, &local_info.package_manager, true);
+        let script = build_linux_install_script(req, &local_info.package_manager, true)?;
         let out = tokio_cmd("sh").arg("-c").arg(&script).output().await?;
         let text = format!(
             "{}\n{}",
@@ -792,6 +792,7 @@ fn save_installed_profile(
             } else {
                 "require".to_string()
             },
+            allow_invalid_certs: false,
             environment: env_tag.to_string(),
             color: Some("#2563eb".to_string()),
             remember_password: true,

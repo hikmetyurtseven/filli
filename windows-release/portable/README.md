@@ -1,4 +1,4 @@
-# Filli — Evrensel Modern SQL Yöneticisi (v1.0.3)
+# Filli — Evrensel Modern SQL Yöneticisi (v1.0.4)
 
 [![Rust](https://img.shields.io/badge/backend-Rust-orange?logo=rust)](https://www.rust-lang.org/)
 [![React](https://img.shields.io/badge/UI-React%20%2B%20gemiui-2563eb?logo=react)](https://github.com/MarkShawn2020/gemiui)
@@ -21,8 +21,13 @@
 
 ---
 
-## v1.0.3 Öne Çıkan Özellikler
+## v1.0.4 Öne Çıkan Özellikler ve Güvenlik Sıkılaştırması
 
+- **Yerel API Kimlik Doğrulaması & CSRF/DNS-Rebinding Koruması:** Her başlatmada kriptografik oturum anahtarı (`X-Filli-Token` + `HttpOnly; SameSite=Strict` çerez), sıkı `Host` / `Origin` / `Sec-Fetch-Site` doğrulaması ve güvenlik başlıkları (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`).
+- **DPAPI Şifre Koruması & Sıkı İzinler:** Windows'ta kayıtlı bağlantı şifreleri `DPAPI` ile şifrelenir (eski düz metin şifreler otomatik yükseltilir); Unix'te `fili_data` `0700`, yapılandırma/günlük dosyaları `0600` izinle korunur.
+- **Varsayılan TLS/SSL Sertifika Doğrulaması:** PostgreSQL, MySQL, MariaDB, MSSQL ve ClickHouse sürücülerinde sertifika doğrulaması varsayılan olarak açıktır (isteğe bağlı `allow_invalid_certs` seçeneği).
+- **Güvenli SSH Kurulum & Otomatik Güncelleme Doğrulaması:** Uzak SSH kurulum betikleri komut enjeksiyonuna karşı korumalıdır; otomatik güncelleyici `SHA256SUMS.txt` ile zorunlu SHA-256 doğrulaması yapar.
+- **SQL Ters Eğik Çizgi (`\`) Kaçış Düzeltmesi:** MySQL, MariaDB ve ClickHouse için motora özgü güvenli string kaçışı (`quote_literal_for`).
 - **Gelişmiş Sağ Tık Bağlam Menüsü & Klavye Kısayolları**
   - Bağlantı kartları, veritabanları, tablolar, sütun başlıkları, veri hücreleri ve sorgu geçmişi üzerinde zengin **sağ tık menüleri** (veritabanı/tablo yeniden adlandırma `F2`, silme `Del`, tablo ve satır çoğaltma `Ctrl+D`, hücreyi `NULL` yapma, hücre değerine göre anında filtreleme, satırı `SQL INSERT` veya `JSON` kopyalama vb.).
   - Global kısayollar: `Ctrl+1..6`, `Ctrl+N`, `Ctrl+S`, `Ctrl+Enter`, `Ctrl+F`, `F5`, `Ctrl+/`.
@@ -46,24 +51,24 @@
 
 ### Windows (`windows-release/`)
 1. **Kurulumlu Sürüm (Önerilen):**
-   - [`windows-release/Filli-Setup-1.0.3-x86_64.exe`](windows-release/Filli-Setup-1.0.3-x86_64.exe) sihirbazını çalıştırın. Kurulum sırasında gerekli bağımlılıklar (VC++ Runtime, Edge WebView2, OpenSSH) otomatik doğrulanıp yüklenir, `fili_data` klasörü ve Masaüstü/Başlat kısayolları oluşturulur.
+   - [`windows-release/Filli-Setup-1.0.4-x86_64.exe`](windows-release/Filli-Setup-1.0.4-x86_64.exe) sihirbazını çalıştırın. Kurulum sırasında gerekli bağımlılıklar (VC++ Runtime, Edge WebView2, OpenSSH) otomatik doğrulanıp yüklenir, `fili_data` klasörü ve Masaüstü/Başlat kısayolları oluşturulur.
 2. **Kurulumsuz (Portable) Sürüm:**
-   - [`windows-release/filli-windows-portable-v1.0.3-x86_64.zip`](windows-release/filli-windows-portable-v1.0.3-x86_64.zip) arşivini çıkarın (veya `windows-release/portable/` klasörünü kullanın).
+   - [`windows-release/filli-windows-portable-v1.0.4-x86_64.zip`](windows-release/filli-windows-portable-v1.0.4-x86_64.zip) arşivini çıkarın (veya `windows-release/portable/` klasörünü kullanın).
    - İlk kullanımda bağımlılıkları otomatik yüklemek için **`bagimliliklari_yukle.cmd`** dosyasına çift tıklayın (otomatik Yönetici izni ister ve tüm bağımlılıkları kurar), ardından `filli.exe`'yi çalıştırın.
 
 ### Linux (`linux-release/`)
 1. **Kurulumlu Sürüm (Debian / Ubuntu `.deb`):**
    ```bash
-   sudo apt install ./linux-release/filli_1.0.3_amd64.deb
+   sudo apt install ./linux-release/filli_1.0.4_amd64.deb
    ```
 2. **Kurulumlu Sürüm (Tüm Linux Dağıtımları İçin Otomatik Kurucu):**
    ```bash
-   chmod +x linux-release/Filli-Installer-1.0.3-x86_64.sh
-   sudo ./linux-release/Filli-Installer-1.0.3-x86_64.sh
+   chmod +x linux-release/Filli-Installer-1.0.4-x86_64.sh
+   sudo ./linux-release/Filli-Installer-1.0.4-x86_64.sh
    ```
 3. **Kurulumsuz (Portable) Sürüm:**
    ```bash
-   tar -xzf linux-release/filli-linux-portable-v1.0.3-x86_64.tar.gz
+   tar -xzf linux-release/filli-linux-portable-v1.0.4-x86_64.tar.gz
    ./bagimliliklari_yukle.sh
    ./filli
    ```

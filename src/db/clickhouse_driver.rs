@@ -19,15 +19,15 @@ fn base_url(params: &ConnectionTestRequest) -> String {
     format!("{}://{}:{}/", scheme, host, port)
 }
 
-fn http_client() -> Result<reqwest::Client> {
+fn http_client(allow_invalid_certs: bool) -> Result<reqwest::Client> {
     Ok(reqwest::Client::builder()
         .timeout(Duration::from_secs(15))
-        .danger_accept_invalid_certs(true)
+        .danger_accept_invalid_certs(allow_invalid_certs)
         .build()?)
 }
 
 async fn run_raw(params: &ConnectionTestRequest, sql: &str) -> Result<String> {
-    let client = http_client()?;
+    let client = http_client(params.allow_invalid_certs)?;
     let mut req = client.post(base_url(params));
     let user = if params.username.trim().is_empty() {
         "default"
@@ -175,7 +175,7 @@ pub async fn list_tables(
 ) -> Result<Vec<TableInfo>> {
     let sql = format!(
         "SELECT database, name, engine, COALESCE(total_rows, 0) AS rows_cnt, COALESCE(total_bytes, 0) AS bytes, comment FROM system.tables WHERE database = {}",
-        quote_literal(current_db)
+        quote_literal_for(SqlEngine::Clickhouse, current_db)
     );
     let v = query_json(params, &sql).await?;
     let mut out = Vec::new();
@@ -222,8 +222,8 @@ pub async fn get_table_columns(
 ) -> Result<(Vec<ColumnInfo>, Vec<String>)> {
     let sql = format!(
         "SELECT name, type, default_expression, is_in_primary_key, position, comment FROM system.columns WHERE database = {} AND table = {} ORDER BY position",
-        quote_literal(db),
-        quote_literal(table)
+        quote_literal_for(SqlEngine::Clickhouse, db),
+        quote_literal_for(SqlEngine::Clickhouse, table)
     );
     let v = query_json(params, &sql).await?;
     let mut columns = Vec::new();

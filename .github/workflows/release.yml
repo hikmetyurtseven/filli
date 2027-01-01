@@ -55,6 +55,7 @@ jobs:
           cargo build --release --bin filli_setup --features windows-installer
           New-Item -ItemType Directory -Force -Path dist-win/portable/fili_data/databases | Out-Null
           Copy-Item target/release/filli.exe dist-win/portable/filli.exe
+          Copy-Item assets/filli.ico dist-win/portable/filli.ico
           Copy-Item scripts/bagimliliklari_yukle.cmd dist-win/portable/bagimliliklari_yukle.cmd
           Copy-Item LICENSE, README.md dist-win/portable/
           Compress-Archive -Path dist-win/portable/* -DestinationPath "filli-windows-portable-x86_64.zip" -Force
@@ -70,15 +71,18 @@ jobs:
           cp LICENSE README.md dist-lin/portable/
           tar -czvf "filli-linux-portable-x86_64.tar.gz" -C dist-lin/portable .
 
-          mkdir -p deb-pkg/DEBIAN deb-pkg/opt/filli/fili_data/databases deb-pkg/usr/local/bin deb-pkg/usr/share/applications
+          mkdir -p deb-pkg/DEBIAN deb-pkg/opt/filli/fili_data/databases deb-pkg/usr/local/bin deb-pkg/usr/share/applications deb-pkg/usr/share/icons/hicolor/scalable/apps deb-pkg/usr/share/icons/hicolor/512x512/apps deb-pkg/usr/share/icons/hicolor/192x192/apps
           cp target/release/filli deb-pkg/opt/filli/filli
+          cp ui/public/filli.svg deb-pkg/usr/share/icons/hicolor/scalable/apps/filli.svg
+          cp ui/public/filli-512.png deb-pkg/usr/share/icons/hicolor/512x512/apps/filli.png
+          cp ui/public/filli-192.png deb-pkg/usr/share/icons/hicolor/192x192/apps/filli.png
           chmod 755 deb-pkg/opt/filli/filli
           chmod -R 777 deb-pkg/opt/filli/fili_data
           printf '#!/bin/sh\nexec /opt/filli/filli "$@"\n' > deb-pkg/usr/local/bin/filli
           chmod 755 deb-pkg/usr/local/bin/filli
           cat << 'EOF' > deb-pkg/DEBIAN/control
           Package: filli
-          Version: 1.0.2
+          Version: 1.0.3
           Section: database
           Priority: optional
           Architecture: amd64

@@ -1,5 +1,11 @@
 # Değişiklik Günlüğü (Changelog)
 
+## [1.0.3] - 2027-01-01
+
+### Düzeltildi / Eklendi
+- **Logo & Simge Desteği:** `filli.svg` üzerinden çoklu çözünürlüklü `filli.ico` (16–256 px) ve `PNG` (`32 / 192 / 512 px`) simgeleri üretildi. Windows ikililerine (`filli.exe`, `Filli-Setup-1.0.3-x86_64.exe`), Masaüstü/Başlat kısayollarına, Chrome/Edge uygulama penceresine (`/favicon.ico` + `manifest.webmanifest`) ve Linux `.deb`/`.sh` hicolor ikon dizinlerine eklendi.
+- **Kaldırıcı (`uninstall.cmd`) Düzeltildi:** Eski tırnak kaçış hatası (`\"`) giderildi; boşluklu/Türkçe yollar, OneDrive yönlendirmeli masaüstü kısayolları ve kilitli dosya tutamaçları için güvenilir temizleme eklendi.
+
 ## [1.0.2] - 2027-01-01
 
 ### Değiştirildi

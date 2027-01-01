@@ -1,5 +1,13 @@
 # Değişiklik Günlüğü (Changelog)
 
+## [1.0.5] - 2027-01-01
+
+### Eklendi / Düzeltildi
+- **Kalıcı SQL Editörü Taslakları:** Sayfa değişiminde SQL editörünün varsayılan şablona sıfırlanması sorunu tamamen giderildi. Kullanıcının yazdığı SQL sorgusu anlık olarak React durumuna, `localStorage`'a ve arka uç `fili_data/fili_data.json` (`/api/sql/drafts`) deposuna kaydedilir; sayfa değişiminde, yenilemede ve uygulama yeniden başlatıldığında aynen geri yüklenir.
+- **Çoklu SQL Dili Hata Ayıklayıcı & Otomatik Düzeltme (7 Motor):** PostgreSQL, MySQL, MariaDB, SQLite, MSSQL (T-SQL), ClickHouse ve CockroachDB için gerçek zamanlı sözdizimi, yazım hatası, tırnak/parantez dengesi, gereksiz virgül, `= NULL`, `WHERE`'siz `UPDATE`/`DELETE` uyarısı, motor uyumsuzluğu (`LIMIT` ↔ `TOP`, `` `...` `` ↔ `"..."`/`[...]`, `ILIKE` ↔ `LIKE`, `::tip` ↔ `CAST()`, `IFNULL`/`COALESCE`/`ISNULL`, `NOW()`/`GETDATE()`/`CURRENT_TIMESTAMP`, `AUTO_INCREMENT`/`SERIAL`/`IDENTITY`, SQLite `TRUNCATE`, ClickHouse `ENGINE`/`ALTER TABLE DELETE`) ve şema tabanlı tablo/sütun yazım hatası tespiti ile tek tıkla **"Düzelt"** ve **"Tümünü Düzelt"** eklendi.
+- **Sunucu Hata Analizi ("Düzelt & Çalıştır"):** Veritabanı sunucusundan dönen eksik tablo/sütun veya sözdizimi hataları canlı şema ile karşılaştırılıp en yakın eşleşme ile tek tıkla düzeltilip yeniden çalıştırılabilir.
+- **SQL Yazma Yardımcısı (IntelliSense & Şema Paneli):** Bağlama duyarlı otomatik tamamlama (`Ctrl+Space` veya yazarken otomatik: canlı tablo ve `alias.sutun` önerileri, motor fonksiyonları, veri tipleri ve şablonlar), satır numaralı hata şeridi, SQL biçimlendirici (`Ctrl+Shift+F`), seçili kodu çalıştırma ve sağ tarafta etkileşimli **Şema & Söz Dizimi Rehberi** eklendi.
+
 ## [1.0.4] - 2027-01-01
 
 ### Güvenlik Düzeltmeleri

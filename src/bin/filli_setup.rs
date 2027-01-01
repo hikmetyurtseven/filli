@@ -24,6 +24,7 @@ const EMBEDDED_FILLI_EXE: &[u8] = include_bytes!("../../target/release/filli.exe
 const EMBEDDED_LICENSE: &[u8] = include_bytes!("../../LICENSE");
 const EMBEDDED_README: &[u8] = include_bytes!("../../README.md");
 const EMBEDDED_DEPS_CMD: &[u8] = include_bytes!("../../scripts/bagimliliklari_yukle.cmd");
+const EMBEDDED_ICON: &[u8] = include_bytes!("../../assets/filli.ico");
 
 fn no_win_cmd(prog: &str) -> Command {
     let mut c = Command::new(prog);
@@ -153,7 +154,7 @@ fn run_install_blocking(opts: SetupOptions, state: Arc<Mutex<SetupProgress>>) {
         }
     }
 
-    push(68, "Filli v1.0.2 dosyaları kopyalanıyor...", "filli.exe, LICENSE, README.md çıkartılıyor...");
+    push(68, "Filli v1.0.3 dosyaları kopyalanıyor...", "filli.exe, LICENSE, README.md çıkartılıyor...");
     let exe_path = target.join("filli.exe");
     if let Err(e) = fs::write(&exe_path, EMBEDDED_FILLI_EXE) {
         if let Ok(mut g) = state.blocking_lock_safe() {
@@ -165,13 +166,33 @@ fn run_install_blocking(opts: SetupOptions, state: Arc<Mutex<SetupProgress>>) {
     let _ = fs::write(target.join("LICENSE"), EMBEDDED_LICENSE);
     let _ = fs::write(target.join("README.md"), EMBEDDED_README);
     let _ = fs::write(target.join("bagimliliklari_yukle.cmd"), EMBEDDED_DEPS_CMD);
+    let ico_path = target.join("filli.ico");
+    let _ = fs::write(&ico_path, EMBEDDED_ICON);
 
-    // Uninstaller script
+    // Uninstaller script (handles spaces, Unicode/Turkish chars, OneDrive Desktop, and locked handles)
     let uninstall_cmd = target.join("uninstall.cmd");
-    let uninst_content = format!(
-        "@echo off\r\nchcp 65001 >nul\r\necho Filli kaldiriliyor...\r\ntaskkill /F /IM filli.exe >nul 2>&1\r\ndel /F /Q \"%USERPROFILE%\\Desktop\\Filli.lnk\" >nul 2>&1\r\nrmdir /S /Q \"%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Filli\" >nul 2>&1\r\nreg delete \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Filli\" /f >nul 2>&1\r\ncd /d \"%TEMP%\"\r\nstart /b \"\" cmd /c \"ping 127.0.0.1 -n 2 >nul & rmdir /S /Q \\\"{}\\\"\"\r\n",
-        target.display()
-    );
+    let uninst_content = [
+        "@echo off",
+        "setlocal",
+        "chcp 65001 >nul",
+        "echo Filli kaldiriliyor...",
+        "set \"FILLI_UNINSTALL_DIR=%~dp0\"",
+        "if \"%FILLI_UNINSTALL_DIR:~-1%\"==\"\\\" set \"FILLI_UNINSTALL_DIR=%FILLI_UNINSTALL_DIR:~0,-1%\"",
+        "if not defined FILLI_UNINSTALL_DIR exit /b 1",
+        "if not exist \"%FILLI_UNINSTALL_DIR%\\uninstall.cmd\" exit /b 1",
+        "taskkill /F /T /IM filli.exe >nul 2>&1",
+        "ping 127.0.0.1 -n 2 >nul",
+        "del /F /Q \"%USERPROFILE%\\Desktop\\Filli.lnk\" >nul 2>&1",
+        "rmdir /S /Q \"%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs\\Filli\" >nul 2>&1",
+        "reg delete \"HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Filli\" /f >nul 2>&1",
+        "cd /d \"%TEMP%\"",
+        "set \"FILLI_PS_CLEAN=Start-Sleep -Milliseconds 800; $d=[Environment]::GetFolderPath('Desktop'); Remove-Item -LiteralPath (Join-Path $d 'Filli.lnk') -Force -ErrorAction SilentlyContinue; $p=Join-Path ([Environment]::GetFolderPath('Programs')) 'Filli'; Remove-Item -LiteralPath $p -Recurse -Force -ErrorAction SilentlyContinue; $t=$env:FILLI_UNINSTALL_DIR; if ($t -and $t.Length -gt 6 -and (Test-Path -LiteralPath $t)) { for ($i=0; $i -lt 12; $i++) { Remove-Item -LiteralPath $t -Recurse -Force -ErrorAction SilentlyContinue; if (-not (Test-Path -LiteralPath $t)) { break }; Start-Sleep -Milliseconds 500 } }\"",
+        "start \"\" /min powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command \"%FILLI_PS_CLEAN%\"",
+        "echo Filli dosyalari siliniyor...",
+        "exit /b 0",
+        "",
+    ]
+    .join("\r\n");
     let _ = fs::write(&uninstall_cmd, uninst_content);
 
     push(84, "Kısayollar ve Windows Uygulama Kaydı oluşturuluyor...", "Kısayollar yapılandırılıyor...");
@@ -182,6 +203,7 @@ fn run_install_blocking(opts: SetupOptions, state: Arc<Mutex<SetupProgress>>) {
             $DesktopPath = [Environment]::GetFolderPath('Desktop')
             $S = $WshShell.CreateShortcut("$DesktopPath\Filli.lnk")
             $S.TargetPath = '{exe}'
+            $S.IconLocation = '{ico},0'
             $S.WorkingDirectory = '{dir}'
             $S.Description = 'Filli - Modern Evrensel SQL Yoneticisi'
             $S.Save()
@@ -191,16 +213,17 @@ fn run_install_blocking(opts: SetupOptions, state: Arc<Mutex<SetupProgress>>) {
             New-Item -ItemType Directory -Force -Path $StartDir | Out-Null
             $S2 = $WshShell.CreateShortcut("$StartDir\Filli.lnk")
             $S2.TargetPath = '{exe}'
+            $S2.IconLocation = '{ico},0'
             $S2.WorkingDirectory = '{dir}'
             $S2.Description = 'Filli - Modern Evrensel SQL Yoneticisi'
             $S2.Save()
         }}
         $RegPath = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Filli'
         New-Item -Path $RegPath -Force | Out-Null
-        Set-ItemProperty -Path $RegPath -Name 'DisplayName' -Value 'Filli SQL Manager'
-        Set-ItemProperty -Path $RegPath -Name 'DisplayVersion' -Value '1.0.2'
+        Set-ItemProperty -Path $RegPath -Name 'DisplayName' -Value 'Filli'
+        Set-ItemProperty -Path $RegPath -Name 'DisplayVersion' -Value '1.0.3'
         Set-ItemProperty -Path $RegPath -Name 'Publisher' -Value 'Hikmet Yurtseven'
-        Set-ItemProperty -Path $RegPath -Name 'DisplayIcon' -Value '{exe}'
+        Set-ItemProperty -Path $RegPath -Name 'DisplayIcon' -Value '{ico}'
         Set-ItemProperty -Path $RegPath -Name 'InstallLocation' -Value '{dir}'
         Set-ItemProperty -Path $RegPath -Name 'UninstallString' -Value '"{uninst}"'
         Set-ItemProperty -Path $RegPath -Name 'NoModify' -Value 1 -Type DWord
@@ -209,6 +232,7 @@ fn run_install_blocking(opts: SetupOptions, state: Arc<Mutex<SetupProgress>>) {
         desktop = if opts.desktop_shortcut { "true" } else { "false" },
         startmenu = if opts.start_menu_shortcut { "true" } else { "false" },
         exe = exe_path.display(),
+        ico = ico_path.display(),
         dir = target.display(),
         uninst = uninstall_cmd.display(),
     );
@@ -226,7 +250,7 @@ fn run_install_blocking(opts: SetupOptions, state: Arc<Mutex<SetupProgress>>) {
         g.running = false;
         g.done = true;
         g.progress = 100;
-        g.step = "Filli v1.0.2 başarıyla kuruldu!".to_string();
+        g.step = "Filli v1.0.3 başarıyla kuruldu!".to_string();
         g.installed_exe = Some(exe_path.to_string_lossy().to_string());
         g.logs.push("✓ Kurulum başarıyla tamamlandı!".to_string());
     }
@@ -246,7 +270,8 @@ const WIZARD_HTML: &str = r#"<!doctype html>
 <html lang="tr">
 <head>
 <meta charset="utf-8"/>
-<title>Filli v1.0.2 Kurulum Sihirbazı</title>
+<link rel="icon" type="image/x-icon" href="/favicon.ico"/>
+<title>Filli Kurulum Sihirbazı</title>
 <style>
   * { box-sizing: border-box; font-family: "Segoe UI", system-ui, sans-serif; }
   body { margin: 0; background: #0b1120; color: #f1f5f9; display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
@@ -273,7 +298,7 @@ const WIZARD_HTML: &str = r#"<!doctype html>
   <div class="header">
     <div class="logo">F</div>
     <div>
-      <h1 class="title">Filli v1.0.2 Kurulum Sihirbazı</h1>
+      <h1 class="title">Filli v1.0.3 Kurulum Sihirbazı</h1>
       <p class="sub">Evrensel SQL Yöneticisi (PostgreSQL, MySQL, MariaDB, SQLite, MSSQL, ClickHouse, CockroachDB)</p>
     </div>
   </div>
@@ -417,6 +442,10 @@ async fn main() -> anyhow::Result<()> {
         .route(
             "/",
             get(|| async { ([(header::CONTENT_TYPE, "text/html; charset=utf-8")], WIZARD_HTML) }),
+        )
+        .route(
+            "/favicon.ico",
+            get(|| async { ([(header::CONTENT_TYPE, "image/x-icon")], EMBEDDED_ICON) }),
         )
         .route(
             "/api/defaults",

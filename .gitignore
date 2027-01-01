@@ -21,6 +21,9 @@ pnpm-debug.log*
 connections.json
 history.json
 settings.json
+fili_data.json
+filli.log
+**/fili_data/
 
 # OS / Editor files
 .DS_Store

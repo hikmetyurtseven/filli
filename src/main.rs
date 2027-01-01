@@ -85,7 +85,13 @@ fn no_conn() -> Response {
 
 async fn static_handler(uri: Uri) -> impl IntoResponse {
     let path = uri.path().trim_start_matches('/');
-    let target = if path.is_empty() { "index.html" } else { path };
+    let target = if path.is_empty() {
+        "index.html"
+    } else if path == "favicon.ico" {
+        "filli.ico"
+    } else {
+        path
+    };
 
     if let Some(content) = Assets::get(target) {
         let mime = mime_guess::from_path(target).first_or_octet_stream();

@@ -9,7 +9,7 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 
 echo "==============================================================="
-echo "  Filli v1.0.2 - Linux Bağımlılık Yükleyici"
+echo "  Filli v1.0.3 - Linux Bağımlılık Yükleyici"
 echo "==============================================================="
 
 mkdir -p "$SCRIPT_DIR/fili_data/databases"

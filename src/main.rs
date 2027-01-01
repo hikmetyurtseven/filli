@@ -8,8 +8,9 @@ mod storage;
 mod system;
 
 use axum::{
-    extract::{Path, Query, State},
-    http::{header, StatusCode, Uri},
+    extract::{Path, Query, Request, State},
+    http::{header, HeaderValue, StatusCode, Uri},
+    middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::{delete, get, post},
     Json, Router,
@@ -28,7 +29,6 @@ use std::sync::{
 };
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tokio::sync::Mutex;
-use tower_http::cors::CorsLayer;
 use uuid::Uuid;
 
 #[derive(Embed)]
@@ -46,6 +46,7 @@ struct ActiveConnection {
     database: String,
     file_path: Option<String>,
     ssl_mode: String,
+    allow_invalid_certs: bool,
     environment: String,
     version: Option<String>,
     server_encoding: Option<String>,
@@ -63,6 +64,155 @@ struct AppState {
     active: Arc<Mutex<Option<ActiveConnection>>>,
     install_jobs: InstallJobsMap,
     lifecycle: Arc<LifecycleState>,
+    session_token: Arc<str>,
+    allowed_port: u16,
+}
+
+fn constant_time_eq(a: &str, b: &str) -> bool {
+    let ab = a.as_bytes();
+    let bb = b.as_bytes();
+    if ab.len() != bb.len() {
+        return false;
+    }
+    let mut diff: u8 = 0;
+    for (x, y) in ab.iter().zip(bb.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
+fn is_allowed_host_header(host: &str) -> bool {
+    let h = host.trim().to_ascii_lowercase();
+    if h.is_empty() {
+        return false;
+    }
+    let bare = if let Some(rest) = h.strip_prefix('[') {
+        match rest.split_once(']') {
+            Some((addr, port_part)) => {
+                if !port_part.is_empty()
+                    && (!port_part.starts_with(':')
+                        || port_part[1..].parse::<u16>().is_err())
+                {
+                    return false;
+                }
+                addr
+            }
+            None => return false,
+        }
+    } else if let Some((name, port_part)) = h.rsplit_once(':') {
+        if port_part.parse::<u16>().is_err() {
+            return false;
+        }
+        name
+    } else {
+        h.as_str()
+    };
+    matches!(bare, "127.0.0.1" | "localhost" | "::1")
+}
+
+fn is_allowed_origin(origin: &str, allowed_port: u16) -> bool {
+    let o = origin.trim().to_ascii_lowercase();
+    o == format!("http://127.0.0.1:{}", allowed_port)
+        || o == format!("http://localhost:{}", allowed_port)
+        || o == format!("http://[::1]:{}", allowed_port)
+}
+
+fn extract_session_cookie(req: &Request) -> Option<String> {
+    for val in req.headers().get_all(header::COOKIE) {
+        if let Ok(raw) = val.to_str() {
+            for part in raw.split(';') {
+                if let Some((k, v)) = part.trim().split_once('=') {
+                    if k.trim() == "filli_session" {
+                        return Some(v.trim().to_string());
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+async fn security_guard_middleware(
+    State(state): State<AppState>,
+    req: Request,
+    next: Next,
+) -> Response {
+    let host_ok = req
+        .headers()
+        .get(header::HOST)
+        .and_then(|v| v.to_str().ok())
+        .map(is_allowed_host_header)
+        .unwrap_or(false);
+    if !host_ok {
+        return api_error(
+            StatusCode::FORBIDDEN,
+            "Geçersiz Host başlığı reddedildi.",
+        );
+    }
+
+    if let Some(origin) = req
+        .headers()
+        .get(header::ORIGIN)
+        .and_then(|v| v.to_str().ok())
+    {
+        if !is_allowed_origin(origin, state.allowed_port) {
+            return api_error(
+                StatusCode::FORBIDDEN,
+                "Farklı kaynaklı (Cross-Origin) istek engellendi.",
+            );
+        }
+    }
+
+    if let Some(sec_fetch_site) = req
+        .headers()
+        .get("sec-fetch-site")
+        .and_then(|v| v.to_str().ok())
+    {
+        if sec_fetch_site.eq_ignore_ascii_case("cross-site") {
+            return api_error(
+                StatusCode::FORBIDDEN,
+                "Cross-site istek engellendi.",
+            );
+        }
+    }
+
+    let path = req.uri().path();
+    if path.starts_with("/api/") && path != "/api/health" {
+        let header_tok = req
+            .headers()
+            .get("x-filli-token")
+            .and_then(|v| v.to_str().ok())
+            .map(|s| s.trim().to_string());
+        let cookie_tok = extract_session_cookie(&req);
+        let expected = state.session_token.as_ref();
+        let authorized = header_tok
+            .as_deref()
+            .map(|t| constant_time_eq(t, expected))
+            .unwrap_or(false)
+            || cookie_tok
+                .as_deref()
+                .map(|t| constant_time_eq(t, expected))
+                .unwrap_or(false);
+        if !authorized {
+            return api_error(
+                StatusCode::UNAUTHORIZED,
+                "Yetkisiz yerel API isteği. Lütfen Filli arayüzünden tekrar açın.",
+            );
+        }
+    }
+
+    let mut resp = next.run(req).await;
+    let headers = resp.headers_mut();
+    headers
+        .entry(header::X_CONTENT_TYPE_OPTIONS)
+        .or_insert_with(|| HeaderValue::from_static("nosniff"));
+    headers
+        .entry(header::X_FRAME_OPTIONS)
+        .or_insert_with(|| HeaderValue::from_static("DENY"));
+    headers
+        .entry(header::REFERRER_POLICY)
+        .or_insert_with(|| HeaderValue::from_static("no-referrer"));
+    resp
 }
 
 fn now_epoch_ms() -> u64 {
@@ -83,7 +233,33 @@ fn no_conn() -> Response {
     )
 }
 
-async fn static_handler(uri: Uri) -> impl IntoResponse {
+fn serve_index_with_token(raw: &[u8], token: &str) -> Response {
+    let html = String::from_utf8_lossy(raw);
+    let meta_tag = format!(r#"<meta name="filli-token" content="{}" />"#, token);
+    let injected = if let Some(pos) = html.to_ascii_lowercase().find("</head>") {
+        format!("{}{}\n{}", &html[..pos], meta_tag, &html[pos..])
+    } else {
+        format!("{}\n{}", meta_tag, html)
+    };
+    let cookie = format!(
+        "filli_session={}; HttpOnly; SameSite=Strict; Path=/",
+        token
+    );
+    let mut resp = (
+        [
+            (header::CONTENT_TYPE, "text/html; charset=utf-8".to_string()),
+            (header::CACHE_CONTROL, "no-store".to_string()),
+        ],
+        injected,
+    )
+        .into_response();
+    if let Ok(hv) = HeaderValue::from_str(&cookie) {
+        resp.headers_mut().append(header::SET_COOKIE, hv);
+    }
+    resp
+}
+
+async fn static_handler(State(state): State<AppState>, uri: Uri) -> impl IntoResponse {
     let path = uri.path().trim_start_matches('/');
     let target = if path.is_empty() {
         "index.html"
@@ -92,6 +268,12 @@ async fn static_handler(uri: Uri) -> impl IntoResponse {
     } else {
         path
     };
+
+    if target == "index.html" {
+        if let Some(index) = Assets::get("index.html") {
+            return serve_index_with_token(&index.data, &state.session_token);
+        }
+    }
 
     if let Some(content) = Assets::get(target) {
         let mime = mime_guess::from_path(target).first_or_octet_stream();
@@ -103,11 +285,7 @@ async fn static_handler(uri: Uri) -> impl IntoResponse {
     }
 
     if let Some(index) = Assets::get("index.html") {
-        return (
-            [(header::CONTENT_TYPE, "text/html; charset=utf-8".to_string())],
-            index.data,
-        )
-            .into_response();
+        return serve_index_with_token(&index.data, &state.session_token);
     }
 
     (StatusCode::NOT_FOUND, "Filli arayüz dosyaları bulunamadı.").into_response()
@@ -117,9 +295,7 @@ async fn get_health() -> impl IntoResponse {
     Json(json!({
         "ok": true,
         "app": "Filli",
-        "version": env!("CARGO_PKG_VERSION"),
-        "data_dir": storage::fili_data_dir().to_string_lossy(),
-        "data_file": storage::fili_data_file().to_string_lossy()
+        "version": env!("CARGO_PKG_VERSION")
     }))
 }
 
@@ -305,6 +481,7 @@ async fn connect_handler(
         database: opened.database,
         file_path: opened.file_path,
         ssl_mode: req.connection.ssl_mode,
+        allow_invalid_certs: req.connection.allow_invalid_certs,
         environment,
         version: opened.version,
         server_encoding: opened.server_encoding,
@@ -347,6 +524,7 @@ async fn switch_database_handler(
                     c.file_path.clone()
                 },
                 ssl_mode: c.ssl_mode.clone(),
+                allow_invalid_certs: c.allow_invalid_certs,
             },
         }
     };
@@ -886,10 +1064,23 @@ async fn main() -> anyhow::Result<()> {
         close_signal_ms: AtomicU64::new(0),
     });
 
+    let addr = SocketAddr::from(([127, 0, 0, 1], preferred_port));
+    let listener = match tokio::net::TcpListener::bind(addr).await {
+        Ok(l) => l,
+        Err(_) => tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0))).await?,
+    };
+    let bound_addr = listener.local_addr()?;
+    let url = format!("http://{}", bound_addr);
+
+    let session_token: Arc<str> =
+        Arc::from(format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple()));
+
     let state = AppState {
         active: Arc::new(Mutex::new(None)),
         install_jobs: Arc::new(Mutex::new(HashMap::new())),
         lifecycle: lifecycle.clone(),
+        session_token,
+        allowed_port: bound_addr.port(),
     };
 
     let app = Router::new()
@@ -951,16 +1142,11 @@ async fn main() -> anyhow::Result<()> {
         .route("/api/installer/start", post(start_install_handler))
         .route("/api/installer/jobs/:id", get(get_install_job_handler))
         .fallback(static_handler)
-        .layer(CorsLayer::permissive())
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            security_guard_middleware,
+        ))
         .with_state(state);
-
-    let addr = SocketAddr::from(([127, 0, 0, 1], preferred_port));
-    let listener = match tokio::net::TcpListener::bind(addr).await {
-        Ok(l) => l,
-        Err(_) => tokio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0))).await?,
-    };
-    let bound_addr = listener.local_addr()?;
-    let url = format!("http://{}", bound_addr);
 
     storage::log_event(
         "START",

@@ -24,10 +24,22 @@ import type {
   UpdateRowOp,
 } from '@/types'
 
+function getFilliToken(): string {
+  if (typeof document === 'undefined') return ''
+  const meta = document.querySelector('meta[name="filli-token"]')
+  return meta?.getAttribute('content') || ''
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const token = getFilliToken()
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(token ? { 'X-Filli-Token': token } : {}),
+  }
   const res = await fetch(path, {
-    headers: { 'Content-Type': 'application/json', ...(init?.headers || {}) },
+    credentials: 'same-origin',
     ...init,
+    headers: { ...headers, ...(init?.headers as Record<string, string> | undefined) },
   })
   const text = await res.text()
   let data: unknown = {}

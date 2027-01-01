@@ -64,6 +64,8 @@ pub struct ConnectionProfile {
     pub file_path: Option<String>,
     #[serde(default = "default_ssl_mode")]
     pub ssl_mode: String,
+    #[serde(default)]
+    pub allow_invalid_certs: bool,
     #[serde(default = "default_env")]
     pub environment: String,
     #[serde(default)]
@@ -105,6 +107,8 @@ pub struct ConnectionTestRequest {
     pub file_path: Option<String>,
     #[serde(default = "default_ssl_mode")]
     pub ssl_mode: String,
+    #[serde(default)]
+    pub allow_invalid_certs: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

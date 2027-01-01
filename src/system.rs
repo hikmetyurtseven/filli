@@ -194,21 +194,55 @@ async fn fetch_latest_github_release() -> Option<GhRelease> {
     resp.json::<GhRelease>().await.ok()
 }
 
-fn pick_platform_download_url(assets: &[GhAsset]) -> Option<String> {
+fn pick_platform_asset(assets: &[GhAsset]) -> Option<(String, String)> {
     #[cfg(target_os = "windows")]
     {
         assets
             .iter()
             .find(|a| a.name.contains("windows") && a.name.ends_with(".zip"))
-            .map(|a| a.browser_download_url.clone())
+            .map(|a| (a.name.clone(), a.browser_download_url.clone()))
     }
     #[cfg(not(target_os = "windows"))]
     {
         assets
             .iter()
             .find(|a| a.name.contains("linux") && a.name.ends_with(".tar.gz"))
-            .map(|a| a.browser_download_url.clone())
+            .map(|a| (a.name.clone(), a.browser_download_url.clone()))
     }
+}
+
+fn find_checksum_asset(assets: &[GhAsset]) -> Option<String> {
+    assets
+        .iter()
+        .find(|a| a.name == "SHA256SUMS.txt")
+        .map(|a| a.browser_download_url.clone())
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    let digest = Sha256::digest(bytes);
+    digest.iter().map(|b| format!("{:02x}", b)).collect()
+}
+
+fn parse_expected_sha256(sums_txt: &str, filename: &str) -> Option<String> {
+    for line in sums_txt.lines() {
+        let trimmed = line.trim().trim_start_matches('\u{feff}');
+        if trimmed.is_empty() {
+            continue;
+        }
+        let mut parts = trimmed.split_whitespace();
+        let Some(hash) = parts.next() else {
+            continue;
+        };
+        let Some(raw_name) = parts.next() else {
+            continue;
+        };
+        let name = raw_name.trim_start_matches('*');
+        if name == filename && hash.len() == 64 && hash.chars().all(|c| c.is_ascii_hexdigit()) {
+            return Some(hash.to_lowercase());
+        }
+    }
+    None
 }
 
 pub async fn check_system_status() -> SystemCheckResponse {
@@ -221,7 +255,7 @@ pub async fn check_system_status() -> SystemCheckResponse {
         Some(rel) => {
             let clean_tag = rel.tag_name.trim_start_matches('v').to_string();
             let newer = is_newer_version(CURRENT_VERSION, &clean_tag);
-            let dl = pick_platform_download_url(&rel.assets);
+            let dl = pick_platform_asset(&rel.assets).map(|(_, u)| u);
             (Some(clean_tag), newer, Some(rel.html_url), dl, rel.body)
         }
         None => (None, false, None, None, None),
@@ -330,17 +364,18 @@ pub async fn install_or_update_dependencies() -> Result<(Vec<String>, SystemChec
 }
 
 pub async fn perform_self_update() -> Result<String> {
-    let status = check_system_status().await;
-    if !status.update_available {
-        return Ok(format!(
-            "Filli zaten en güncel sürümde (v{}).",
-            status.current_version
-        ));
+    let gh = fetch_latest_github_release()
+        .await
+        .ok_or_else(|| anyhow!("GitHub sürüm bilgisi alınamadı."))?;
+    let latest_ver = gh.tag_name.trim_start_matches('v').to_string();
+    if !is_newer_version(CURRENT_VERSION, &latest_ver) {
+        return Ok(format!("Filli zaten en güncel sürümde (v{}).", CURRENT_VERSION));
     }
-    let dl_url = status
-        .download_url
+
+    let (asset_name, dl_url) = pick_platform_asset(&gh.assets)
         .ok_or_else(|| anyhow!("Bu işletim sistemi için GitHub Release paketi bulunamadı."))?;
-    let latest_ver = status.latest_version.unwrap_or_else(|| "latest".to_string());
+    let sums_url = find_checksum_asset(&gh.assets)
+        .ok_or_else(|| anyhow!("Güvenlik doğrulaması başarısız: Release içinde SHA256SUMS.txt bulunamadı."))?;
 
     let updates_dir = storage::fili_data_dir().join("updates").join(&latest_ver);
     let _ = std::fs::remove_dir_all(&updates_dir);
@@ -357,7 +392,26 @@ pub async fn perform_self_update() -> Result<String> {
         .timeout(Duration::from_secs(120))
         .user_agent(format!("Filli/{}", CURRENT_VERSION))
         .build()?;
-    let bytes = client.get(&dl_url).send().await?.bytes().await?;
+
+    let sums_text = client.get(&sums_url).send().await?.error_for_status()?.text().await?;
+    let expected_hash = parse_expected_sha256(&sums_text, &asset_name)
+        .ok_or_else(|| anyhow!("SHA256SUMS.txt içinde '{}' özeti bulunamadı.", asset_name))?;
+
+    let bytes = client.get(&dl_url).send().await?.error_for_status()?.bytes().await?;
+    let actual_hash = sha256_hex(&bytes);
+    if actual_hash != expected_hash {
+        storage::log_event(
+            "SECURITY",
+            &format!(
+                "Güncelleme SHA-256 uyuşmazlığı reddedildi! Beklenen={}, Gerçek={}",
+                expected_hash, actual_hash
+            ),
+        );
+        return Err(anyhow!(
+            "Güvenlik hatası: İndirilen güncelleme paketinin SHA-256 özeti doğrulanamadı!"
+        ));
+    }
+
     std::fs::write(&archive_path, &bytes)?;
 
     let extract_dir = updates_dir.join("extracted");
@@ -407,17 +461,22 @@ pub async fn perform_self_update() -> Result<String> {
     {
         let updater_cmd = updates_dir.join("apply_update.cmd");
         let old_exe = current_exe.with_extension("exe.old");
-        let script = format!(
-            "@echo off\r\nping 127.0.0.1 -n 2 > nul\r\ndel /F /Q \"{}\" > nul 2>&1\r\nmove /Y \"{}\" \"{}\" > nul 2>&1\r\ncopy /Y \"{}\" \"{}\" > nul\r\nstart \"\" \"{}\"\r\n",
-            old_exe.display(),
-            current_exe.display(),
-            old_exe.display(),
-            new_bin.display(),
-            current_exe.display(),
-            current_exe.display()
-        );
+        let script = [
+            "@echo off",
+            "setlocal",
+            "ping 127.0.0.1 -n 2 > nul",
+            "del /F /Q \"%FILLI_OLD_EXE%\" > nul 2>&1",
+            "move /Y \"%FILLI_CUR_EXE%\" \"%FILLI_OLD_EXE%\" > nul 2>&1",
+            "copy /Y \"%FILLI_NEW_EXE%\" \"%FILLI_CUR_EXE%\" > nul",
+            "start \"\" \"%FILLI_CUR_EXE%\"",
+            "",
+        ]
+        .join("\r\n");
         std::fs::write(&updater_cmd, script)?;
         crate::cmd_util::std_cmd("cmd")
+            .env("FILLI_OLD_EXE", &old_exe)
+            .env("FILLI_CUR_EXE", &current_exe)
+            .env("FILLI_NEW_EXE", &new_bin)
             .args(["/C", &updater_cmd.to_string_lossy()])
             .spawn()?;
     }

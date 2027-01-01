@@ -37,7 +37,7 @@ fn build_opts(params: &ConnectionTestRequest, with_ssl: bool) -> Result<Opts> {
         builder = builder.db_name(Some(params.database.trim()));
     }
     if with_ssl {
-        let ssl = SslOpts::default().with_danger_accept_invalid_certs(true);
+        let ssl = SslOpts::default().with_danger_accept_invalid_certs(params.allow_invalid_certs);
         builder = builder.ssl_opts(Some(ssl));
     }
 

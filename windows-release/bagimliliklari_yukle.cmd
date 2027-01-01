@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-title Filli v1.0.3 - Otomatik Bagimlilik Yukleyici (Yonetici)
+title Filli v1.0.4 - Otomatik Bagimlilik Yukleyici (Yonetici)
 
 :: Yonetici (Administrator) yetkisi kontrolu - degilse otomatik UAC yukseltmesi iste
 net session >nul 2>&1
@@ -12,7 +12,7 @@ if %errorLevel% neq 0 (
 
 cd /d "%~dp0"
 echo ===============================================================
-echo   Filli v1.0.3 - Kurulumsuz Surum Bagimlilik Yukleyici
+echo   Filli v1.0.4 - Kurulumsuz Surum Bagimlilik Yukleyici
 echo ===============================================================
 echo.
 
@@ -20,7 +20,7 @@ echo.
 if not exist "%~dp0fili_data\databases" (
     mkdir "%~dp0fili_data\databases" >nul 2>&1
 )
-icacls "%~dp0fili_data" /grant *S-1-5-32-545:(OI)(CI)M /T /Q >nul 2>&1
+icacls "%~dp0fili_data" /inheritance:r /grant "%USERNAME%:(OI)(CI)F" /grant "*S-1-5-18:(OI)(CI)F" /grant "*S-1-5-32-544:(OI)(CI)F" /T /Q >nul 2>&1
 echo [1/4] fili_data yapilandirma ve kayit klasoru hazirlandi.
 
 :: 2. Microsoft Visual C++ 2015-2022 Redistributable (x64)

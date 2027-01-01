@@ -2,6 +2,7 @@ use crate::models::RemoteSshConfig;
 use anyhow::{anyhow, Result};
 use std::path::PathBuf;
 use std::process::{Command as StdCommand, Stdio};
+use tokio::io::AsyncWriteExt;
 use tokio::process::Command as TokioCommand;
 use uuid::Uuid;
 
@@ -50,7 +51,42 @@ pub fn probe_binary(program: &str, version_arg: &str) -> Option<String> {
     }
 }
 
+/// Validate a hostname or IP string to prevent SSH option/command injection.
+pub fn validate_ssh_host(raw: &str) -> Result<String> {
+    let host = raw.trim();
+    if host.is_empty() || host.len() > 255 {
+        return Err(anyhow!("Geçersiz sunucu adresi."));
+    }
+    if host.starts_with('-')
+        || !host
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':' | '_'))
+    {
+        return Err(anyhow!("Sunucu adresi geçersiz karakterler içeriyor."));
+    }
+    Ok(host.to_string())
+}
+
+/// Validate an SSH username strictly.
+pub fn validate_ssh_user(raw: &str) -> Result<String> {
+    let user = if raw.trim().is_empty() {
+        "root"
+    } else {
+        raw.trim()
+    };
+    if user.starts_with('-')
+        || user.len() > 64
+        || !user
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
+    {
+        return Err(anyhow!("SSH kullanıcı adı geçersiz karakterler içeriyor."));
+    }
+    Ok(user.to_string())
+}
+
 /// Create a temporary invisible askpass script for non-interactive OpenSSH password auth.
+/// Safe against ALL shell/cmd metacharacters (`&`, `|`, `^`, `%`, `"`, `'`, Unicode).
 struct TempAskPass {
     path: PathBuf,
 }
@@ -65,7 +101,11 @@ impl TempAskPass {
 
         #[cfg(target_os = "windows")]
         {
-            std::fs::write(&path, "@echo off\r\necho %FILLI_SSH_PASS%\r\n")?;
+            // PowerShell prints $env:FILLI_SSH_PASS verbatim without cmd.exe expanding &, |, ^, %, etc.
+            std::fs::write(
+                &path,
+                "@echo off\r\npowershell -NoProfile -NonInteractive -Command \"[Console]::Out.WriteLine($env:FILLI_SSH_PASS)\"\r\n",
+            )?;
         }
         #[cfg(not(target_os = "windows"))]
         {
@@ -85,17 +125,12 @@ impl Drop for TempAskPass {
     }
 }
 
-/// Execute a shell script on a remote Linux/Unix server over OpenSSH with password or key auth.
+/// Execute a shell script on a remote Linux/Unix server over OpenSSH.
+/// The script is delivered over stdin (`sh -s`) or with optional stdin payload so secrets
+/// never appear in remote process command lines (`ps`).
 pub async fn run_remote_ssh(ssh: &RemoteSshConfig, remote_script: &str) -> Result<(bool, String)> {
-    let host = ssh.host.trim();
-    if host.is_empty() {
-        return Err(anyhow!("SSH sunucu adresi boş olamaz."));
-    }
-    let user = if ssh.username.trim().is_empty() {
-        "root"
-    } else {
-        ssh.username.trim()
-    };
+    let host = validate_ssh_host(&ssh.host)?;
+    let user = validate_ssh_user(&ssh.username)?;
     let port = if ssh.port == 0 { 22 } else { ssh.port };
 
     let mut cmd = tokio_cmd("ssh");
@@ -111,8 +146,12 @@ pub async fn run_remote_ssh(ssh: &RemoteSshConfig, remote_script: &str) -> Resul
     let _askpass_guard = if ssh.auth_type == "key" {
         cmd.arg("-o").arg("BatchMode=yes");
         if let Some(key) = &ssh.private_key_path {
-            if !key.trim().is_empty() {
-                cmd.arg("-i").arg(key.trim());
+            let trimmed = key.trim();
+            if !trimmed.is_empty() {
+                if trimmed.starts_with('-') {
+                    return Err(anyhow!("Geçersiz SSH anahtar yolu."));
+                }
+                cmd.arg("-i").arg(trimmed);
             }
         }
         None
@@ -128,15 +167,28 @@ pub async fn run_remote_ssh(ssh: &RemoteSshConfig, remote_script: &str) -> Resul
     };
 
     cmd.arg(format!("{}@{}", user, host));
-    cmd.arg(remote_script);
-    cmd.stdin(Stdio::null());
+    cmd.arg("--");
+    cmd.arg("bash -s");
+    cmd.stdin(Stdio::piped());
     cmd.stdout(Stdio::piped());
     cmd.stderr(Stdio::piped());
 
-    let output = cmd
-        .output()
-        .await
+    let mut child = cmd
+        .spawn()
         .map_err(|e| anyhow!("OpenSSH (ssh) çalıştırılamadı: {}", e))?;
+
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(remote_script.as_bytes()).await;
+        if !remote_script.ends_with('\n') {
+            let _ = stdin.write_all(b"\n").await;
+        }
+        let _ = stdin.shutdown().await;
+    }
+
+    let output = child
+        .wait_with_output()
+        .await
+        .map_err(|e| anyhow!("OpenSSH çıktısı alınamadı: {}", e))?;
 
     let mut text = String::from_utf8_lossy(&output.stdout).to_string();
     let err = String::from_utf8_lossy(&output.stderr);

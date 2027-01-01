@@ -9,11 +9,13 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 
 echo "==============================================================="
-echo "  Filli v1.0.3 - Linux Bağımlılık Yükleyici"
+echo "  Filli v1.0.4 - Linux Bağımlılık Yükleyici"
 echo "==============================================================="
 
+TARGET_USER="${SUDO_USER:-$USER}"
 mkdir -p "$SCRIPT_DIR/fili_data/databases"
-chmod -R 777 "$SCRIPT_DIR/fili_data" 2>/dev/null || true
+chown -R "$TARGET_USER":"$TARGET_USER" "$SCRIPT_DIR/fili_data" 2>/dev/null || true
+chmod 700 "$SCRIPT_DIR/fili_data" "$SCRIPT_DIR/fili_data/databases" 2>/dev/null || true
 echo "[1/2] fili_data yapılandırma ve kayıt klasörü hazırlandı."
 
 echo "[2/2] Sistem bağımlılıkları (OpenSSL, OpenSSH, cURL, Tar, xdg-utils) yükleniyor..."

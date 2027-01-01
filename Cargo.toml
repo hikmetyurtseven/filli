@@ -1,6 +1,6 @@
 [package]
 name = "filli"
-version = "1.0.3"
+version = "1.0.4"
 edition = "2021"
 default-run = "filli"
 description = "Modern, fast, multi-engine SQL GUI manager (PostgreSQL, MySQL, MariaDB, SQLite, SQL Server, ClickHouse, CockroachDB) built with Rust and gemiui"
@@ -54,11 +54,12 @@ uuid = { version = "1", features = ["v4", "serde"] }
 chrono = { version = "0.4", features = ["serde"] }
 rust-embed = "8"
 mime_guess = "2"
-tower-http = { version = "0.6", features = ["cors"] }
 dirs = "5"
 url = "2"
 csv = "1"
 anyhow = "1"
+sha2 = "0.10"
+base64 = "0.22"
 
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"

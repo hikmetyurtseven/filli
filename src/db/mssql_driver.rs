@@ -46,13 +46,13 @@ pub async fn connect_client(params: &ConnectionTestRequest) -> Result<MssqlClien
         TcpStream::connect(cfg.get_addr()),
     )
     .await
-    .map_err(|_| anyhow!("SQL Server bağlantı zaman aşımı ({}:{})", host, port))?
-    .map_err(|e| anyhow!("SQL Server TCP bağlantısı başarısız: {}", e))?;
+    .map_err(|_| anyhow!("{}", tr!("SQL Server bağlantı zaman aşımı ({}:{})", "SQL Server connection timed out ({}:{})", host, port)))?
+    .map_err(|e| anyhow!("{}", tr!("SQL Server TCP bağlantısı başarısız: {}", "SQL Server TCP connection failed: {}", e)))?;
     tcp.set_nodelay(true)?;
 
     let client = Client::connect(cfg, tcp.compat_write())
         .await
-        .map_err(|e| anyhow!("SQL Server oturumu açılamadı: {}", e))?;
+        .map_err(|e| anyhow!("{}", tr!("SQL Server oturumu açılamadı: {}", "Failed to open SQL Server session: {}", e)))?;
     Ok(client)
 }
 
@@ -144,7 +144,10 @@ pub async fn test_connection(params: &ConnectionTestRequest) -> ConnectionTestRe
                 Ok(stream) => match stream.into_row().await {
                     Ok(Some(r)) => ConnectionTestResponse {
                         ok: true,
-                        message: "SQL Server bağlantısı başarılı!".to_string(),
+                        message: tr!(
+                            "SQL Server bağlantısı başarılı!",
+                            "SQL Server connection successful!"
+                        ),
                         version: cell_to_opt_string(&r, 0)
                             .map(|v| v.lines().next().unwrap_or(&v).to_string()),
                         latency_ms,
@@ -153,7 +156,7 @@ pub async fn test_connection(params: &ConnectionTestRequest) -> ConnectionTestRe
                     },
                     _ => ConnectionTestResponse {
                         ok: true,
-                        message: "Bağlantı başarılı!".to_string(),
+                        message: tr!("Bağlantı başarılı!", "Connection successful!"),
                         version: None,
                         latency_ms,
                         database: None,
@@ -162,7 +165,11 @@ pub async fn test_connection(params: &ConnectionTestRequest) -> ConnectionTestRe
                 },
                 Err(e) => ConnectionTestResponse {
                     ok: false,
-                    message: format!("Sunucu bilgisi alınamadı: {}", e),
+                    message: tr!(
+                        "Sunucu bilgisi alınamadı: {}",
+                        "Failed to retrieve server information: {}",
+                        e
+                    ),
                     version: None,
                     latency_ms,
                     database: None,
@@ -517,7 +524,7 @@ pub async fn apply_changes(
             affected_rows: 0,
             executed_sql: statements,
             execution_ms: start.elapsed().as_millis() as u64,
-            message: "SQL önizlemesi hazırlandı.".to_string(),
+            message: tr!("SQL önizlemesi hazırlandı.", "SQL preview prepared."),
         });
     }
 
@@ -528,7 +535,7 @@ pub async fn apply_changes(
             Ok(res) => affected += res.total(),
             Err(e) => {
                 let _ = client.simple_query("ROLLBACK TRANSACTION").await;
-                return Err(anyhow!("T-SQL Hatası ({}): {}", stmt, e));
+                return Err(anyhow!("{}", tr!("T-SQL Hatası ({}): {}", "T-SQL Error ({}): {}", stmt, e)));
             }
         }
     }
@@ -539,7 +546,11 @@ pub async fn apply_changes(
         affected_rows: affected,
         executed_sql: statements,
         execution_ms: start.elapsed().as_millis() as u64,
-        message: format!("{} satır başarıyla güncellendi.", affected),
+        message: tr!(
+            "{} satır başarıyla güncellendi.",
+            "{} row(s) updated successfully.",
+            affected
+        ),
     })
 }
 
@@ -561,7 +572,10 @@ pub async fn execute_sql(
             ok: false,
             results: vec![],
             execution_ms: 0,
-            error: Some("Çalıştırılacak SQL sorgusu boş.".to_string()),
+            error: Some(tr!(
+                "Çalıştırılacak SQL sorgusu boş.",
+                "SQL query to execute is empty."
+            )),
         };
     }
 
@@ -595,7 +609,7 @@ pub async fn execute_sql(
                                 columns: std::mem::take(&mut current_cols),
                                 rows: std::mem::take(&mut current_rows),
                                 row_count: total,
-                                command_tag: format!("{} satır", total),
+                                command_tag: tr!("{} satır", "{} rows", total),
                                 truncated,
                             });
                             total = 0;
@@ -633,7 +647,7 @@ pub async fn execute_sql(
                     columns: current_cols,
                     rows: current_rows,
                     row_count: total,
-                    command_tag: format!("{} satır", total),
+                    command_tag: tr!("{} satır", "{} rows", total),
                     truncated,
                 });
             } else {
@@ -642,7 +656,7 @@ pub async fn execute_sql(
                     columns: vec![],
                     rows: vec![],
                     row_count: 0,
-                    command_tag: "Tamamlandı".to_string(),
+                    command_tag: tr!("Tamamlandı", "Completed"),
                     truncated: false,
                 });
             }

@@ -307,6 +307,8 @@ export interface ExportResponse {
 export type ThemeId =
   | 'dark'
   | 'default'
+  | 'liquid-glass'
+  | 'liquid-glass-light'
   | 'github'
   | 'github-dark'
   | 'dracula'
@@ -328,6 +330,34 @@ export type AccentColorId =
   | 'cyan'
   | 'orange'
 
+export type LanguageSetting = 'auto' | 'tr' | 'en'
+
+export type UiFontId =
+  | 'inter'
+  | 'nunito'
+  | 'system'
+  | 'segoe'
+  | 'arial'
+  | 'verdana'
+  | 'tahoma'
+  | 'trebuchet'
+  | 'georgia'
+  | 'calibri'
+  | 'custom'
+
+export type CodeFontId = 'jetbrains' | 'fira' | 'cascadia' | 'consolas' | 'courier' | 'custom'
+
+export type SqlTokenCategory =
+  | 'keyword'
+  | 'function'
+  | 'type'
+  | 'string'
+  | 'number'
+  | 'comment'
+  | 'operator'
+  | 'identifier'
+  | 'punctuation'
+
 export interface AppSettings {
   theme: ThemeId
   accent_color: AccentColorId
@@ -337,12 +367,19 @@ export interface AppSettings {
   striped_rows: boolean
   show_cell_borders: boolean
   border_radius: 'sharp' | 'modern' | 'rounded'
-  code_font: 'jetbrains' | 'fira' | 'cascadia' | 'consolas'
+  code_font: CodeFontId
   default_page_size: number
   confirm_dangerous_actions: boolean
   auto_limit_sql: boolean
   auto_check_updates: boolean
   auto_check_dependencies: boolean
+  language: LanguageSetting
+  ui_font: UiFontId
+  custom_ui_font: string
+  custom_code_font: string
+  sql_color_preset: string
+  sql_colors: Partial<Record<SqlTokenCategory, string>>
+  sql_syntax_highlight: boolean
 }
 
 export interface DependencyItem {

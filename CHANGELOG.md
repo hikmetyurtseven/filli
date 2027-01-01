@@ -1,5 +1,15 @@
 # Değişiklik Günlüğü (Changelog)
 
+## [1.0.6] - 2027-01-01
+
+### Eklendi / İyileştirildi
+- **SQL Editörü Sağ Tık Menüsü:** Editör alanı, hata ayıklama bulguları, şema tabloları/sütunları, sonuç tablosu başlıkları/hücreleri ve sorgu geçmişi için kapsamlı sağ tık bağlam menüleri eklendi (Çalıştır / Seçiliyi Çalıştır, `EXPLAIN`, Geri Al / Yinele, Kes / Kopyala / Yapıştır, Satır Yorumunu Aç/Kapat `Ctrl+/`, Büyük/Küçük Harf, Satır Çoğalt, CRUD/JOIN/CTE şablonları, Otomatik Düzelt, `.sql` kaydetme, JSON/CSV/WHERE kopyalama).
+- **SQL Sözdizimi Renklendirme & Ayarlardan Renk Özelleştirme:** Anahtar kelimeler, fonksiyonlar, veri tipleri, metinler, sayılar, açıklama satırları (`--` / `/* */`), operatörler, tablo/sütun adları ve noktalama işaretleri için global standart renk paletleri (**VS Code Dark+/Light+**, **Atom One**, **GitHub**, **Monokai**, **Dracula**, **Solarized**) ve her kategori için özel renk seçicileri + canlı önizleme eklendi.
+- **Çoklu Dil Desteği (Türkçe & English) + Bayraklı Kurulum Sihirbazı:** Tüm arayüz panelleri, SQL asistanı ve arka uç hata/durum mesajları Türkçe ve İngilizce olarak yerelleştirildi. Windows Kurulum Sihirbazı'na (`Filli-Setup-1.0.6-x86_64.exe`) **🇹🇷 TR / 🇬🇧 EN** bayrak düğmeleri eklendi; seçilen dil kurulum sırasında `fili_data/fili_data.json` içine yazılarak Filli'nin doğrudan o dilde açılması sağlandı. Linux kurucusuna `--lang tr|en` desteği eklendi.
+- **Yumuşak Arayüz & Liquid Glass Temaları:** Köşe yuvarlaklıkları, yumuşak geçişler, gölgeler ve kaydırma çubukları modernize edildi; **Liquid Glass (Koyu)** ve **Liquid Glass (Açık)** buzlu cam temaları eklendi (toplam 14 tema).
+- **Yazı Tipi Özelleştirme & Kayıt Hatası Düzeltmesi:** Gömülü **Inter**, **Nunito**, **JetBrains Mono**, **Fira Code** ile sistem ve özel yazı tipi seçimi eklendi. Ayarlar değiştirilirken oluşabilen "Kaydedilemedi" dosya kilidi / eşzamanlı yazma hatası, atomik kilitli depolama (`storage.rs`), sıralı kayıt kuyruğu ve `401` otomatik oturum yenileme ile tamamen giderildi.
+- **Profesyonel Çift Dilli GitHub Dokümantasyonu:** `README.md` (Türkçe) ve `README.en.md` (English) en üstte dil seçim rozetleriyle yenilendi.
+
 ## [1.0.5] - 2027-01-01
 
 ### Eklendi / Düzeltildi

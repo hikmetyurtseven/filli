@@ -46,7 +46,7 @@ pub fn resolve_sqlite_path(raw: Option<&str>, db_field: &str) -> String {
 
 fn open_conn(file_path: &str) -> Result<Connection> {
     let conn = Connection::open(file_path)
-        .map_err(|e| anyhow!("SQLite dosyası açılamadı ({}): {}", file_path, e))?;
+        .map_err(|e| anyhow!("{}", tr!("SQLite dosyası açılamadı ({}): {}", "Failed to open SQLite file ({}): {}", file_path, e)))?;
     let _ = conn.execute_batch("PRAGMA foreign_keys = ON;");
     Ok(conn)
 }
@@ -84,7 +84,7 @@ pub fn test_connection(params: &ConnectionTestRequest) -> ConnectionTestResponse
                 .unwrap_or_else(|_| "3.x".to_string());
             ConnectionTestResponse {
                 ok: true,
-                message: format!("SQLite hazır ({})", path),
+                message: tr!("SQLite hazır ({})", "SQLite ready ({})", path),
                 version: Some(format!("SQLite {}", ver)),
                 latency_ms: start.elapsed().as_millis() as u64,
                 database: Some(
@@ -178,18 +178,30 @@ pub fn create_database(req: &CreateDatabaseRequest) -> Result<String> {
     let path = resolve_sqlite_path(Some(req.name.trim()), "");
     let conn = open_conn(&path)?;
     conn.execute_batch("PRAGMA journal_mode = WAL;")?;
-    Ok(format!("-- SQLite veritabanı dosyası oluşturuldu: {}", path))
+    Ok(tr!(
+        "-- SQLite veritabanı dosyası oluşturuldu: {}",
+        "-- SQLite database file created: {}",
+        path
+    ))
 }
 
 pub fn rename_database(old_name: &str, new_name: &str) -> Result<String> {
     let old_path = PathBuf::from(resolve_sqlite_path(Some(old_name), ""));
     let new_path = PathBuf::from(resolve_sqlite_path(Some(new_name), ""));
     if !old_path.exists() {
-        return Err(anyhow!("Kaynak SQLite dosyası bulunamadı: {}", old_path.display()));
+        return Err(anyhow!(
+            "{}",
+            tr!(
+                "Kaynak SQLite dosyası bulunamadı: {}",
+                "Source SQLite file not found: {}",
+                old_path.display()
+            )
+        ));
     }
     fs::rename(&old_path, &new_path)?;
-    Ok(format!(
+    Ok(tr!(
         "-- SQLite dosyası yeniden adlandırıldı: {} -> {}",
+        "-- SQLite file renamed: {} -> {}",
         old_path.display(),
         new_path.display()
     ))
@@ -200,7 +212,11 @@ pub fn drop_database(req: &DropDatabaseRequest) -> Result<String> {
     if path.exists() {
         fs::remove_file(&path)?;
     }
-    Ok(format!("-- SQLite veritabanı dosyası silindi: {}", path.display()))
+    Ok(tr!(
+        "-- SQLite veritabanı dosyası silindi: {}",
+        "-- SQLite database file deleted: {}",
+        path.display()
+    ))
 }
 
 pub fn list_tables(file_path: &str) -> Result<Vec<TableInfo>> {
@@ -231,7 +247,7 @@ pub fn list_tables(file_path: &str) -> Result<Vec<TableInfo>> {
                 "BASE TABLE".to_string()
             },
             estimated_rows: rows_count,
-            size_pretty: format!("{} satır", rows_count),
+            size_pretty: tr!("{} satır", "{} rows", rows_count),
             size_bytes: 0,
             comment: None,
         });
@@ -483,7 +499,7 @@ pub fn apply_changes(file_path: &str, req: &ApplyChangesRequest) -> Result<Apply
             affected_rows: 0,
             executed_sql: statements,
             execution_ms: start.elapsed().as_millis() as u64,
-            message: "SQL önizlemesi hazırlandı.".to_string(),
+            message: tr!("SQL önizlemesi hazırlandı.", "SQL preview prepared."),
         });
     }
 
@@ -492,7 +508,7 @@ pub fn apply_changes(file_path: &str, req: &ApplyChangesRequest) -> Result<Apply
     for stmt in &statements {
         let count = tx
             .execute(stmt, [])
-            .map_err(|e| anyhow!("SQLite Hatası ({}): {}", stmt, e))?;
+            .map_err(|e| anyhow!("{}", tr!("SQLite Hatası ({}): {}", "SQLite Error ({}): {}", stmt, e)))?;
         affected += count as u64;
     }
     tx.commit()?;
@@ -502,7 +518,11 @@ pub fn apply_changes(file_path: &str, req: &ApplyChangesRequest) -> Result<Apply
         affected_rows: affected,
         executed_sql: statements,
         execution_ms: start.elapsed().as_millis() as u64,
-        message: format!("{} satır başarıyla güncellendi.", affected),
+        message: tr!(
+            "{} satır başarıyla güncellendi.",
+            "{} row(s) updated successfully.",
+            affected
+        ),
     })
 }
 
@@ -521,7 +541,10 @@ pub fn execute_sql(file_path: &str, req: &SqlExecuteRequest) -> SqlExecuteRespon
             ok: false,
             results: vec![],
             execution_ms: 0,
-            error: Some("Çalıştırılacak SQL sorgusu boş.".to_string()),
+            error: Some(tr!(
+                "Çalıştırılacak SQL sorgusu boş.",
+                "SQL query to execute is empty."
+            )),
         };
     }
 
@@ -588,7 +611,7 @@ pub fn execute_sql(file_path: &str, req: &SqlExecuteRequest) -> SqlExecuteRespon
                 columns: col_names,
                 rows,
                 row_count: total,
-                command_tag: format!("{} satır", total),
+                command_tag: tr!("{} satır", "{} rows", total),
                 truncated,
             });
         } else {
@@ -600,7 +623,11 @@ pub fn execute_sql(file_path: &str, req: &SqlExecuteRequest) -> SqlExecuteRespon
                         columns: vec![],
                         rows: vec![],
                         row_count: affected as u64,
-                        command_tag: format!("Tamamlandı ({} satır etkilendi)", affected),
+                        command_tag: tr!(
+                            "Tamamlandı ({} satır etkilendi)",
+                            "Completed ({} rows affected)",
+                            affected
+                        ),
                         truncated: false,
                     });
                 }

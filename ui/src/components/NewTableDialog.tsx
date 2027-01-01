@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { api } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 import { getEngineMeta, type NewColumnSpec, type SqlEngine } from '@/types'
 
 const SQL_TYPES = [
@@ -63,6 +64,7 @@ export default function NewTableDialog({
   onCreated,
   onToast,
 }: Props) {
+  const { t } = useI18n()
   const [tableName, setTableName] = useState('')
   const [comment, setComment] = useState('')
   const [columns, setColumns] = useState<NewColumnSpec[]>(defaultColumns())
@@ -117,7 +119,7 @@ export default function NewTableDialog({
 
   const handleCreate = async () => {
     if (!tableName.trim()) {
-      onToast('Eksik bilgi', 'Tablo adı zorunludur.', 'destructive')
+      onToast(t('tbl.new.missing_info'), t('tbl.new.name_required'), 'destructive')
       return
     }
     setCreating(true)
@@ -129,7 +131,7 @@ export default function NewTableDialog({
         comment: comment.trim() || undefined,
         engine,
       })
-      onToast('Tablo oluşturuldu', res.message || `${tableName} eklendi.`, 'success')
+      onToast(t('tbl.new.created'), res.message || t('tbl.new.created_desc', { name: tableName }), 'success')
       const createdName = tableName.trim()
       setTableName('')
       setComment('')
@@ -137,7 +139,7 @@ export default function NewTableDialog({
       onOpenChange(false)
       await onCreated(createdName)
     } catch (e) {
-      onToast('Tablo oluşturulamadı', (e as Error).message, 'destructive')
+      onToast(t('tbl.new.create_error'), (e as Error).message, 'destructive')
     } finally {
       setCreating(false)
     }
@@ -150,22 +152,22 @@ export default function NewTableDialog({
       <DialogContent className="max-w-4xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <span>Yeni Tablo Oluştur ({schema})</span>
+            <span>{t('tbl.new.title', { schema })}</span>
             <Badge variant="outline" style={{ borderColor: meta.badgeColor }}>
               {meta.label}
             </Badge>
           </DialogTitle>
           <DialogDescription>
-            Sütunları tanımlayın; seçtiğiniz veri tipleri aktif SQL motorunun ({meta.label}) sözdizimine otomatik uyarlanır.
+            {t('tbl.new.desc', { engine: meta.label })}
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <Label className="text-xs">Tablo Adı *</Label>
+              <Label className="text-xs">{t('tbl.new.table_name')}</Label>
               <Input
-                placeholder="kullanicilar, urunler, siparisler..."
+                placeholder={t('tbl.new.table_name_placeholder')}
                 value={tableName}
                 onChange={(e) => setTableName(e.target.value)}
                 className="mt-1 font-mono-code h-9"
@@ -173,9 +175,9 @@ export default function NewTableDialog({
               />
             </div>
             <div>
-              <Label className="text-xs">Açıklama (İsteğe Bağlı)</Label>
+              <Label className="text-xs">{t('tbl.new.comment')}</Label>
               <Input
-                placeholder="Bu tablo ne saklar?"
+                placeholder={t('tbl.new.comment_placeholder')}
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
                 className="mt-1 h-9"
@@ -185,23 +187,23 @@ export default function NewTableDialog({
 
           <div className="rounded-md border overflow-hidden">
             <div className="flex items-center justify-between px-3 py-2 bg-muted/50 border-b">
-              <span className="text-xs font-medium">Sütunlar ({columns.length})</span>
+              <span className="text-xs font-medium">{t('tbl.struct.columns_count', { count: columns.length })}</span>
               <Button variant="outline" size="sm" className="h-7 text-xs" onClick={addCol}>
                 <Plus className="h-3.5 w-3.5 mr-1" />
-                Sütun Ekle
+                {t('tbl.struct.add_col')}
               </Button>
             </div>
             <div className="overflow-x-auto max-h-[280px]">
               <table className="w-full text-xs">
                 <thead className="bg-muted/30 text-muted-foreground">
                   <tr>
-                    <th className="px-2 py-2 text-left">Sütun Adı</th>
-                    <th className="px-2 py-2 text-left">Veri Tipi</th>
+                    <th className="px-2 py-2 text-left">{t('tbl.add_col.name')}</th>
+                    <th className="px-2 py-2 text-left">{t('tbl.add_col.type')}</th>
                     <th className="px-2 py-2 text-center" title="Primary Key">PK</th>
-                    <th className="px-2 py-2 text-center">Boş (NULL)</th>
-                    <th className="px-2 py-2 text-center">Tekil</th>
-                    <th className="px-2 py-2 text-left">Varsayılan (Default)</th>
-                    <th className="px-2 py-2 text-left">Referans Tablo</th>
+                    <th className="px-2 py-2 text-center">{t('tbl.new.col_nullable')}</th>
+                    <th className="px-2 py-2 text-center">{t('tbl.new.col_unique')}</th>
+                    <th className="px-2 py-2 text-left">{t('tbl.new.col_default')}</th>
+                    <th className="px-2 py-2 text-left">{t('tbl.new.col_ref_table')}</th>
                     <th className="px-2 py-2 w-9" />
                   </tr>
                 </thead>
@@ -258,7 +260,7 @@ export default function NewTableDialog({
                         <Input
                           value={col.default_value || ''}
                           onChange={(e) => updateCol(idx, { default_value: e.target.value })}
-                          placeholder="NOW(), 0, 'aktif'"
+                          placeholder={t('tbl.add_col.default_placeholder')}
                           className="h-8 text-xs font-mono-code min-w-[120px]"
                         />
                       </td>
@@ -274,7 +276,7 @@ export default function NewTableDialog({
                             }
                             className="h-8 px-1.5 text-[11px] font-mono-code bg-background border border-input rounded-md max-w-[100px]"
                           >
-                            <option value="">Yok</option>
+                            <option value="">{t('common.none')}</option>
                             {existingTables.map((t) => (
                               <option key={t} value={t}>{t}</option>
                             ))}
@@ -310,7 +312,7 @@ export default function NewTableDialog({
           {previewSql && (
             <div className="rounded-md bg-muted/60 border p-3">
               <p className="text-[11px] font-medium text-muted-foreground mb-1">
-                Canlı {meta.shortLabel} DDL Önizlemesi
+                {t('tbl.new.ddl_preview', { engine: meta.shortLabel })}
               </p>
               <pre className="text-xs font-mono-code whitespace-pre-wrap">{previewSql}</pre>
             </div>
@@ -318,10 +320,10 @@ export default function NewTableDialog({
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>İptal</Button>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>{t('common.cancel')}</Button>
           <Button onClick={handleCreate} disabled={creating}>
             {creating && <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />}
-            Tabloyu Oluştur
+            {t('tbl.new.submit')}
           </Button>
         </DialogFooter>
       </DialogContent>

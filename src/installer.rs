@@ -66,7 +66,10 @@ pub async fn detect_local_system() -> DetectedSystemInfo {
             disk_free: None,
             ram_total: None,
             installed_engines: installed,
-            message: "Yerel Windows sistemi algılandı.".to_string(),
+            message: tr!(
+                "Yerel Windows sistemi algılandı.",
+                "Local Windows system detected."
+            ),
         }
     }
 
@@ -111,7 +114,10 @@ pub async fn detect_local_system() -> DetectedSystemInfo {
             disk_free: None,
             ram_total: None,
             installed_engines: installed,
-            message: "Yerel Linux sistemi algılandı.".to_string(),
+            message: tr!(
+                "Yerel Linux sistemi algılandı.",
+                "Local Linux system detected."
+            ),
         }
     }
 }
@@ -152,8 +158,12 @@ pub async fn detect_remote_system(ssh: &RemoteSshConfig) -> Result<DetectedSyste
     let (ok, output) = run_remote_ssh(ssh, probe_script).await?;
     if !ok {
         return Err(anyhow!(
-            "Uzak sunucuya SSH bağlantısı kurulamadı: {}",
-            output.trim()
+            "{}",
+            tr!(
+                "Uzak sunucuya SSH bağlantısı kurulamadı: {}",
+                "Could not establish SSH connection to remote server: {}",
+                output.trim()
+            )
         ));
     }
 
@@ -184,7 +194,7 @@ pub async fn detect_remote_system(ssh: &RemoteSshConfig) -> Result<DetectedSyste
     let os_name = kv
         .get("OS_NAME")
         .cloned()
-        .unwrap_or_else(|| "Uzak Linux Sunucu".to_string());
+        .unwrap_or_else(|| tr!("Uzak Linux Sunucu", "Remote Linux Server"));
     let os_version = kv.get("OS_VER").cloned().unwrap_or_default();
     let arch = kv.get("ARCH").cloned().unwrap_or_else(|| "x86_64".to_string());
 
@@ -199,7 +209,13 @@ pub async fn detect_remote_system(ssh: &RemoteSshConfig) -> Result<DetectedSyste
         disk_free: kv.get("DISK").cloned().filter(|s| !s.is_empty()),
         ram_total: kv.get("RAM").cloned().filter(|s| !s.is_empty()),
         installed_engines,
-        message: format!("{} ({}) algılandı • Paket yöneticisi: {}", os_name, arch, pm),
+        message: tr!(
+            "{} ({}) algılandı • Paket yöneticisi: {}",
+            "{} ({}) detected • Package manager: {}",
+            os_name,
+            arch,
+            pm
+        ),
     })
 }
 
@@ -210,7 +226,11 @@ fn sanitize_db_name(raw: Option<&str>) -> Result<String> {
     }
     if name.len() > 63 || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
         return Err(anyhow!(
-            "Güvenlik nedeniyle başlangıç veritabanı adı yalnızca harf, rakam ve alt çizgi (_) içerebilir."
+            "{}",
+            tr!(
+                "Güvenlik nedeniyle başlangıç veritabanı adı yalnızca harf, rakam ve alt çizgi (_) içerebilir.",
+                "For security, the initial database name may only contain letters, digits, and underscores (_)."
+            )
         ));
     }
     Ok(name.to_string())
@@ -433,9 +453,19 @@ pub fn preview_commands(req: &SqlInstallRequest, detected_pm: Option<&str>) -> V
             .or(req.initial_database.as_deref())
             .unwrap_or("yerel_veritabani.db");
         return vec![
-            format!("1. Gömülü SQLite motoru doğrulanacak (fili_data/databases/{})", fname),
-            "2. WAL modu ve yabancı anahtar desteği etkinleştirilecek".to_string(),
-            "3. Bağlantı profili otomatik olarak Filli'ye eklenecek".to_string(),
+            tr!(
+                "1. Gömülü SQLite motoru doğrulanacak (fili_data/databases/{})",
+                "1. Verify embedded SQLite engine (fili_data/databases/{})",
+                fname
+            ),
+            tr!(
+                "2. WAL modu ve yabancı anahtar desteği etkinleştirilecek",
+                "2. Enable WAL mode and foreign key support"
+            ),
+            tr!(
+                "3. Bağlantı profili otomatik olarak Filli'ye eklenecek",
+                "3. Automatically add the connection profile to Filli"
+            ),
         ];
     }
 
@@ -448,10 +478,17 @@ pub fn preview_commands(req: &SqlInstallRequest, detected_pm: Option<&str>) -> V
                     "winget install -e --id {} --accept-package-agreements --accept-source-agreements",
                     pkg
                 ),
-                format!(
+                tr!(
                     "Servis yapılandırması: Port {} • Otomatik Başlatma: {}",
+                    "Service configuration: Port {} • Auto-start: {}",
                     if req.port == 0 { req.engine.default_port() } else { req.port },
-                    if req.auto_start { "Açık" } else { "Kapalı" }
+                    if req.auto_start {
+                        if crate::i18n::is_en() { "On" } else { "Açık" }
+                    } else if crate::i18n::is_en() {
+                        "Off"
+                    } else {
+                        "Kapalı"
+                    }
                 ),
             ];
         }
@@ -495,11 +532,18 @@ pub async fn start_install_job(jobs: InstallJobsMap, req: SqlInstallRequest) -> 
         target: req.target.clone(),
         status: "running".to_string(),
         progress: 5,
-        step: "Kurulum hazırlanıyor...".to_string(),
-        logs: vec![format!(
+        step: tr!("Kurulum hazırlanıyor...", "Preparing installation..."),
+        logs: vec![tr!(
             "Filli SQL Kurulum Hizmeti başlatıldı: {} ({})",
+            "Filli SQL Installer started: {} ({})",
             req.engine.as_str().to_uppercase(),
-            if req.target == "remote" { "Uzak Sunucu" } else { "Yerel Sistem" }
+            if req.target == "remote" {
+                if crate::i18n::is_en() { "Remote Server" } else { "Uzak Sunucu" }
+            } else if crate::i18n::is_en() {
+                "Local System"
+            } else {
+                "Yerel Sistem"
+            }
         )],
         error: None,
         created_profile_id: None,
@@ -520,15 +564,24 @@ pub async fn start_install_job(jobs: InstallJobsMap, req: SqlInstallRequest) -> 
                 Ok(profile_id) => {
                     j.status = "completed".to_string();
                     j.progress = 100;
-                    j.step = "Kurulum başarıyla tamamlandı!".to_string();
+                    j.step = tr!(
+                        "Kurulum başarıyla tamamlandı!",
+                        "Installation completed successfully!"
+                    );
                     j.created_profile_id = profile_id;
-                    j.logs.push("✓ Tüm adımlar başarıyla tamamlandı.".to_string());
+                    j.logs.push(tr!(
+                        "✓ Tüm adımlar başarıyla tamamlandı.",
+                        "✓ All steps completed successfully."
+                    ));
                 }
                 Err(e) => {
                     j.status = "failed".to_string();
-                    j.step = "Kurulum sırasında hata oluştu.".to_string();
+                    j.step = tr!(
+                        "Kurulum sırasında hata oluştu.",
+                        "An error occurred during installation."
+                    );
                     j.error = Some(e.to_string());
-                    j.logs.push(format!("✗ HATA: {}", e));
+                    j.logs.push(tr!("✗ HATA: {}", "✗ ERROR: {}", e));
                 }
             }
         }
@@ -554,8 +607,14 @@ async fn execute_install_workflow(
             jobs,
             job_id,
             35,
-            "Yerel SQLite veritabanı dosyası oluşturuluyor...",
-            Some("Gömülü SQLite 3 motoru hazır.".to_string()),
+            &tr!(
+                "Yerel SQLite veritabanı dosyası oluşturuluyor...",
+                "Creating local SQLite database file..."
+            ),
+            Some(tr!(
+                "Gömülü SQLite 3 motoru hazır.",
+                "Embedded SQLite 3 engine is ready."
+            )),
         )
         .await;
 
@@ -578,8 +637,11 @@ async fn execute_install_workflow(
             jobs,
             job_id,
             85,
-            "SQLite veritabanı oluşturuldu.",
-            Some(format!("Dosya yolu: {}", full_path)),
+            &tr!(
+                "SQLite veritabanı oluşturuldu.",
+                "SQLite database created."
+            ),
+            Some(tr!("Dosya yolu: {}", "File path: {}", full_path)),
         )
         .await;
 
@@ -591,7 +653,7 @@ async fn execute_install_workflow(
                 ConnectionProfile {
                     id: pid.clone(),
                     engine: SqlEngine::Sqlite,
-                    name: format!("Yerel SQLite ({})", raw_name),
+                    name: tr!("Yerel SQLite ({})", "Local SQLite ({})", raw_name),
                     host: String::new(),
                     port: 0,
                     username: String::new(),
@@ -618,14 +680,23 @@ async fn execute_install_workflow(
         let ssh = req
             .remote
             .as_ref()
-            .ok_or_else(|| anyhow!("Uzak sunucu SSH bilgileri eksik."))?;
+            .ok_or_else(|| anyhow!("{}", tr!("Uzak sunucu SSH bilgileri eksik.", "Remote server SSH details are missing.")))?;
 
         update_job(
             jobs,
             job_id,
             20,
-            "Uzak sunucunun işletim sistemi ve sürümü tespit ediliyor...",
-            Some(format!("SSH bağlantısı kuruluyor: {}@{}:{}", ssh.username, ssh.host, ssh.port)),
+            &tr!(
+                "Uzak sunucunun işletim sistemi ve sürümü tespit ediliyor...",
+                "Detecting remote server operating system and version..."
+            ),
+            Some(tr!(
+                "SSH bağlantısı kuruluyor: {}@{}:{}",
+                "Connecting via SSH: {}@{}:{}",
+                ssh.username,
+                ssh.host,
+                ssh.port
+            )),
         )
         .await;
 
@@ -634,10 +705,17 @@ async fn execute_install_workflow(
             jobs,
             job_id,
             40,
-            "İşletim sistemi algılandı, kurulum paketleri yükleniyor...",
-            Some(format!(
+            &tr!(
+                "İşletim sistemi algılandı, kurulum paketleri yükleniyor...",
+                "Operating system detected, installing packages..."
+            ),
+            Some(tr!(
                 "Algılanan sistem: {} {} ({}) • Paket yöneticisi: {}",
-                detected.os_name, detected.os_version, detected.arch, detected.package_manager
+                "Detected system: {} {} ({}) • Package manager: {}",
+                detected.os_name,
+                detected.os_version,
+                detected.arch,
+                detected.package_manager
             )),
         )
         .await;
@@ -646,10 +724,23 @@ async fn execute_install_workflow(
         // Never interpolate sudo password into a shell command line (`ps` leak + injection risk).
         // Pass sudo password via stdin file descriptor only when non-root password auth is used.
         let (ok, out) = run_remote_ssh(ssh, &script).await?;
-        update_job(jobs, job_id, 85, "Servis doğrulanıyor...", Some(out.clone())).await;
+        update_job(
+            jobs,
+            job_id,
+            85,
+            &tr!("Servis doğrulanıyor...", "Verifying service..."),
+            Some(out.clone()),
+        )
+        .await;
 
         if !ok && !out.contains("FILLI_INSTALL_OK") {
-            return Err(anyhow!("Uzaktan kurulum başarısız oldu. Çıktıyı inceleyin."));
+            return Err(anyhow!(
+                "{}",
+                tr!(
+                    "Uzaktan kurulum başarısız oldu. Çıktıyı inceleyin.",
+                    "Remote installation failed. Please review the output."
+                )
+            ));
         }
 
         let created_id = if req.auto_add_connection {
@@ -669,8 +760,11 @@ async fn execute_install_workflow(
             jobs,
             job_id,
             30,
-            "Windows paket yöneticisi (winget) ile indiriliyor ve kuruluyor...",
-            Some(format!("Paket kimliği: {}", pkg_id)),
+            &tr!(
+                "Windows paket yöneticisi (winget) ile indiriliyor ve kuruluyor...",
+                "Downloading and installing via Windows Package Manager (winget)..."
+            ),
+            Some(tr!("Paket kimliği: {}", "Package ID: {}", pkg_id)),
         )
         .await;
 
@@ -692,12 +786,23 @@ async fn execute_install_workflow(
             String::from_utf8_lossy(&out.stdout),
             String::from_utf8_lossy(&out.stderr)
         );
-        update_job(jobs, job_id, 85, "Kurulum tamamlanıyor...", Some(text.clone())).await;
+        update_job(
+            jobs,
+            job_id,
+            85,
+            &tr!("Kurulum tamamlanıyor...", "Finalizing installation..."),
+            Some(text.clone()),
+        )
+        .await;
 
         if !out.status.success() && !text.to_lowercase().contains("already installed") {
             return Err(anyhow!(
-                "winget kurulumu tamamlanamadı (Kod: {:?}). Yönetici izni gerekebilir.",
-                out.status.code()
+                "{}",
+                tr!(
+                    "winget kurulumu tamamlanamadı (Kod: {:?}). Yönetici izni gerekebilir.",
+                    "winget installation could not be completed (Code: {:?}). Administrator privileges may be required.",
+                    out.status.code()
+                )
             ));
         }
 
@@ -716,10 +821,15 @@ async fn execute_install_workflow(
             jobs,
             job_id,
             30,
-            "Yerel Linux paket yöneticisi ile kuruluyor...",
-            Some(format!(
+            &tr!(
+                "Yerel Linux paket yöneticisi ile kuruluyor...",
+                "Installing via local Linux package manager..."
+            ),
+            Some(tr!(
                 "{} ({}) üzerinden kurulum başlatıldı.",
-                local_info.os_name, local_info.package_manager
+                "Installation started via {} ({}).",
+                local_info.os_name,
+                local_info.package_manager
             )),
         )
         .await;
@@ -730,9 +840,22 @@ async fn execute_install_workflow(
             String::from_utf8_lossy(&out.stdout),
             String::from_utf8_lossy(&out.stderr)
         );
-        update_job(jobs, job_id, 85, "Servis doğrulanıyor...", Some(text.clone())).await;
+        update_job(
+            jobs,
+            job_id,
+            85,
+            &tr!("Servis doğrulanıyor...", "Verifying service..."),
+            Some(text.clone()),
+        )
+        .await;
         if !out.status.success() {
-            return Err(anyhow!("Yerel kurulum başarısız oldu (sudo yetkisi kontrol edin)."));
+            return Err(anyhow!(
+                "{}",
+                tr!(
+                    "Yerel kurulum başarısız oldu (sudo yetkisi kontrol edin).",
+                    "Local installation failed (please check sudo privileges)."
+                )
+            ));
         }
         let created_id = if req.auto_add_connection {
             Some(save_installed_profile(req, "127.0.0.1", port, "local")?)
@@ -779,7 +902,11 @@ fn save_installed_profile(
             name: format!(
                 "{} ({})",
                 req.engine.as_str().to_uppercase(),
-                if host == "127.0.0.1" { "Yerel" } else { host }
+                if host == "127.0.0.1" {
+                    if crate::i18n::is_en() { "Local" } else { "Yerel" }
+                } else {
+                    host
+                }
             ),
             host: host.to_string(),
             port,

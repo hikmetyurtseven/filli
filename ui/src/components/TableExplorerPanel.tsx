@@ -41,6 +41,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { api, downloadTextFile } from '@/lib/api'
+import { useI18n } from '@/lib/i18n'
 import NewTableDialog from './NewTableDialog'
 import type {
   ActiveSessionInfo,
@@ -117,6 +118,7 @@ export default function TableExplorerPanel({
   onContextMenu,
   onToast,
 }: Props) {
+  const { t, lang } = useI18n()
   const [schemaFilter, setSchemaFilter] = useState<string>('__ALL__')
   const [tableSearch, setTableSearch] = useState('')
   const [tab, setTab] = useState<'data' | 'structure'>('data')
@@ -172,9 +174,9 @@ export default function TableExplorerPanel({
 
   const filteredTables = useMemo(() => {
     const q = tableSearch.trim().toLowerCase()
-    return tables.filter((t) => {
-      if (schemaFilter !== '__ALL__' && t.schema !== schemaFilter) return false
-      if (q && !`${t.schema}.${t.name}`.toLowerCase().includes(q)) return false
+    return tables.filter((tbl) => {
+      if (schemaFilter !== '__ALL__' && tbl.schema !== schemaFilter) return false
+      if (q && !`${tbl.schema}.${tbl.name}`.toLowerCase().includes(q)) return false
       return true
     })
   }, [tables, schemaFilter, tableSearch])
@@ -211,12 +213,12 @@ export default function TableExplorerPanel({
         })
         setDataRes(res)
       } catch (e) {
-        onToast('Veri yüklenemedi', (e as Error).message, 'destructive')
+        onToast(t('tbl.toast.load_data_error'), (e as Error).message, 'destructive')
       } finally {
         setLoadingData(false)
       }
     },
-    [selectedTable, session.connected, limit, offset, orderBy, orderDir, filters, quickSearch, onToast],
+    [selectedTable, session.connected, limit, offset, orderBy, orderDir, filters, quickSearch, onToast, t],
   )
 
   const loadStructure = useCallback(async () => {
@@ -226,11 +228,11 @@ export default function TableExplorerPanel({
       const res = await api.getTableStructure(selectedTable.schema, selectedTable.name)
       setStructure(res)
     } catch (e) {
-      onToast('Şema yüklenemedi', (e as Error).message, 'destructive')
+      onToast(t('tbl.toast.load_structure_error'), (e as Error).message, 'destructive')
     } finally {
       setLoadingStruct(false)
     }
-  }, [selectedTable, session.connected, onToast])
+  }, [selectedTable, session.connected, onToast, t])
 
   useEffect(() => {
     clearStaged()
@@ -357,13 +359,13 @@ export default function TableExplorerPanel({
         setPreviewSqlList(res.executed_sql)
         setPreviewSqlOpen(true)
       } else {
-        onToast('Değişiklikler kaydedildi', res.message, 'success')
+        onToast(t('tbl.toast.changes_saved'), res.message, 'success')
         clearStaged()
         await loadData()
         await onRefreshTables()
       }
     } catch (e) {
-      onToast('Kaydetme hatası', (e as Error).message, 'destructive')
+      onToast(t('tbl.toast.save_error'), (e as Error).message, 'destructive')
     } finally {
       setSaving(false)
     }
@@ -390,14 +392,14 @@ export default function TableExplorerPanel({
         updates: [],
         deletes: [],
       })
-      onToast('Yeni satır eklendi', res.message, 'success')
+      onToast(t('tbl.toast.row_added'), res.message, 'success')
       setAddRowOpen(false)
       setAddRowValues({})
       setAddRowNulls({})
       await loadData()
       await onRefreshTables()
     } catch (e) {
-      onToast('Satır eklenemedi', (e as Error).message, 'destructive')
+      onToast(t('tbl.toast.row_add_error'), (e as Error).message, 'destructive')
     } finally {
       setSaving(false)
     }
@@ -435,10 +437,14 @@ export default function TableExplorerPanel({
         limit: 1000,
       })
       downloadTextFile(res.filename, res.content, res.mime_type)
-      onToast('Dışa aktarıldı', `${res.filename} (${res.row_count} satır)`, 'success')
+      onToast(
+        t('tbl.toast.exported'),
+        t('tbl.toast.exported_desc', { filename: res.filename, count: res.row_count }),
+        'success',
+      )
       setExportOpen(false)
     } catch (e) {
-      onToast('Dışa aktarma hatası', (e as Error).message, 'destructive')
+      onToast(t('tbl.toast.export_error'), (e as Error).message, 'destructive')
     }
   }
 
@@ -452,13 +458,13 @@ export default function TableExplorerPanel({
         format: importFormat,
         content: importContent,
       })
-      onToast('İçe aktarıldı', res.message, 'success')
+      onToast(t('tbl.toast.imported'), res.message, 'success')
       setImportOpen(false)
       setImportContent('')
       await loadData()
       await onRefreshTables()
     } catch (e) {
-      onToast('İçe aktarma hatası', (e as Error).message, 'destructive')
+      onToast(t('tbl.toast.import_error'), (e as Error).message, 'destructive')
     } finally {
       setSaving(false)
     }
@@ -476,14 +482,14 @@ export default function TableExplorerPanel({
         is_unique: false,
         default_value: newColDefault.trim() || undefined,
       })
-      onToast('Sütun eklendi', res.message, 'success')
+      onToast(t('tbl.toast.col_added'), res.message, 'success')
       setAddColOpen(false)
       setNewColName('')
       setNewColDefault('')
       await loadStructure()
       await loadData()
     } catch (e) {
-      onToast('Sütun eklenemedi', (e as Error).message, 'destructive')
+      onToast(t('tbl.toast.col_add_error'), (e as Error).message, 'destructive')
     } finally {
       setSaving(false)
     }
@@ -491,16 +497,16 @@ export default function TableExplorerPanel({
 
   const handleDropColumn = async (colName: string) => {
     if (!selectedTable) return
-    if (settings.confirm_dangerous_actions && !window.confirm(`"${colName}" sütununu silmek istediğinizden emin misiniz?`)) {
+    if (settings.confirm_dangerous_actions && !window.confirm(t('tbl.confirm.drop_col', { name: colName }))) {
       return
     }
     try {
       const res = await api.dropColumn(selectedTable.schema, selectedTable.name, colName, false)
-      onToast('Sütun silindi', res.message, 'success')
+      onToast(t('tbl.toast.col_dropped'), res.message, 'success')
       await loadStructure()
       await loadData()
     } catch (e) {
-      onToast('Sütun silinemedi', (e as Error).message, 'destructive')
+      onToast(t('tbl.toast.col_drop_error'), (e as Error).message, 'destructive')
     }
   }
 
@@ -509,17 +515,17 @@ export default function TableExplorerPanel({
     if (!tbl) return
     if (
       settings.confirm_dangerous_actions &&
-      !window.confirm(`"${tbl.name}" tablosundaki TÜM SATIRLAR silinecek. Devam edilsin mi?`)
+      !window.confirm(t('tbl.confirm.truncate', { name: tbl.name }))
     ) {
       return
     }
     try {
       const res = await api.truncateTable(tbl.schema, tbl.name, true, false)
-      onToast('Tablo boşaltıldı', res.message, 'success')
+      onToast(t('tbl.toast.truncated'), res.message, 'success')
       if (selectedTable?.name === tbl.name) await loadData()
       await onRefreshTables()
     } catch (e) {
-      onToast('İşlem başarısız', (e as Error).message, 'destructive')
+      onToast(t('tbl.toast.action_failed'), (e as Error).message, 'destructive')
     }
   }
 
@@ -528,17 +534,17 @@ export default function TableExplorerPanel({
     if (!tbl) return
     if (
       settings.confirm_dangerous_actions &&
-      !window.confirm(`"${tbl.schema}.${tbl.name}" tablosu KALICI OLARAK silinecek! Emin misiniz?`)
+      !window.confirm(t('tbl.confirm.drop_table', { schema: tbl.schema, name: tbl.name }))
     ) {
       return
     }
     try {
       const res = await api.dropTable(tbl.schema, tbl.name, false)
-      onToast('Tablo silindi', res.message, 'success')
+      onToast(t('tbl.toast.table_dropped'), res.message, 'success')
       if (selectedTable?.name === tbl.name) onSelectTable(null)
       await onRefreshTables()
     } catch (e) {
-      onToast('Tablo silinemedi', (e as Error).message, 'destructive')
+      onToast(t('tbl.toast.table_drop_error'), (e as Error).message, 'destructive')
     }
   }
 
@@ -546,7 +552,7 @@ export default function TableExplorerPanel({
     if (!renameTarget || !renameValue.trim()) return
     try {
       const res = await api.renameTable(renameTarget.schema, renameTarget.name, renameValue.trim())
-      onToast('Tablo yeniden adlandırıldı', res.message, 'success')
+      onToast(t('tbl.toast.table_renamed'), res.message, 'success')
       const renamed = renameValue.trim()
       const wasSelected = selectedTable?.name === renameTarget.name
       const targetCopy = renameTarget
@@ -556,7 +562,7 @@ export default function TableExplorerPanel({
         onSelectTable({ ...targetCopy, name: renamed })
       }
     } catch (e) {
-      onToast('Yeniden adlandırılamadı', (e as Error).message, 'destructive')
+      onToast(t('tbl.toast.rename_error'), (e as Error).message, 'destructive')
     }
   }
 
@@ -565,11 +571,11 @@ export default function TableExplorerPanel({
     setSaving(true)
     try {
       const res = await api.duplicateTable(dupTarget.schema, dupTarget.name, dupName.trim(), dupIncludeData)
-      onToast('Tablo kopyalandı', res.message, 'success')
+      onToast(t('tbl.toast.table_duplicated'), res.message, 'success')
       setDupTarget(null)
       await onRefreshTables()
     } catch (e) {
-      onToast('Kopyalanamadı', (e as Error).message, 'destructive')
+      onToast(t('tbl.toast.duplicate_error'), (e as Error).message, 'destructive')
     } finally {
       setSaving(false)
     }
@@ -593,110 +599,110 @@ export default function TableExplorerPanel({
   }
 
   // Context Menus
-  const openTableListMenu = (e: React.MouseEvent, t: TableInfo) => {
+  const openTableListMenu = (e: React.MouseEvent, tbl: TableInfo) => {
     e.preventDefault()
     e.stopPropagation()
     const selectStmt =
       session.engine === 'mssql'
-        ? `SELECT TOP 100 * FROM [${t.schema}].[${t.name}];`
+        ? `SELECT TOP 100 * FROM [${tbl.schema}].[${tbl.name}];`
         : session.engine === 'mysql' || session.engine === 'mariadb' || session.engine === 'clickhouse'
-          ? `SELECT * FROM \`${t.name}\` LIMIT 100;`
-          : `SELECT * FROM "${t.schema}"."${t.name}" LIMIT 100;`
+          ? `SELECT * FROM \`${tbl.name}\` LIMIT 100;`
+          : `SELECT * FROM "${tbl.schema}"."${tbl.name}" LIMIT 100;`
 
     onContextMenu({
       x: e.clientX,
       y: e.clientY,
-      title: `${t.schema}.${t.name}`,
+      title: `${tbl.schema}.${tbl.name}`,
       items: [
         {
-          label: 'Verileri Görüntüle',
+          label: t('tbl.menu.view_data'),
           icon: <Table2 className="h-3.5 w-3.5" />,
           onClick: () => {
-            onSelectTable(t)
+            onSelectTable(tbl)
             setTab('data')
           },
         },
         {
-          label: 'Tablo Yapısını Aç',
+          label: t('tbl.menu.open_structure'),
           icon: <Columns3 className="h-3.5 w-3.5" />,
           onClick: () => {
-            onSelectTable(t)
+            onSelectTable(tbl)
             setTab('structure')
           },
         },
         {
-          label: 'SQL Editöründe SELECT Aç',
+          label: t('tbl.menu.open_select_sql'),
           icon: <Terminal className="h-3.5 w-3.5" />,
           onClick: () => onOpenSql(selectStmt),
         },
         { separator: true },
         {
-          label: 'Yeni Satır Ekle',
+          label: t('tbl.menu.add_row'),
           icon: <Plus className="h-3.5 w-3.5" />,
           shortcut: 'Ctrl+N',
           onClick: () => {
-            onSelectTable(t)
+            onSelectTable(tbl)
             setTab('data')
             setTimeout(() => setAddRowOpen(true), 120)
           },
         },
         {
-          label: 'Yeniden Adlandır',
+          label: t('common.rename'),
           icon: <Pencil className="h-3.5 w-3.5" />,
           shortcut: 'F2',
           onClick: () => {
-            setRenameTarget(t)
-            setRenameValue(t.name)
+            setRenameTarget(tbl)
+            setRenameValue(tbl.name)
           },
         },
         {
-          label: 'Tabloyu Çoğalt (Kopyala)',
+          label: t('tbl.menu.duplicate_table'),
           icon: <Copy className="h-3.5 w-3.5" />,
           shortcut: 'Ctrl+D',
           onClick: () => {
-            setDupTarget(t)
-            setDupName(`${t.name}_kopya`)
+            setDupTarget(tbl)
+            setDupName(`${tbl.name}${t('tbl.dup.suffix')}`)
             setDupIncludeData(true)
           },
         },
         {
-          label: 'Tablo Adını Kopyala',
+          label: t('tbl.menu.copy_table_name'),
           icon: <Copy className="h-3.5 w-3.5" />,
           shortcut: 'Ctrl+C',
           onClick: () => {
-            navigator.clipboard.writeText(t.name)
-            onToast('Kopyalandı', t.name, 'success')
+            navigator.clipboard.writeText(tbl.name)
+            onToast(t('common.copied'), tbl.name, 'success')
           },
         },
         { separator: true },
         {
-          label: 'CSV Olarak Dışa Aktar',
+          label: t('tbl.menu.export_csv'),
           icon: <Download className="h-3.5 w-3.5" />,
-          onClick: () => handleExport('csv', t),
+          onClick: () => handleExport('csv', tbl),
         },
         {
-          label: 'JSON Olarak Dışa Aktar',
+          label: t('tbl.menu.export_json'),
           icon: <Download className="h-3.5 w-3.5" />,
-          onClick: () => handleExport('json', t),
+          onClick: () => handleExport('json', tbl),
         },
         {
-          label: 'SQL INSERT Olarak Dışa Aktar',
+          label: t('tbl.menu.export_sql'),
           icon: <FileCode2 className="h-3.5 w-3.5" />,
-          onClick: () => handleExport('sql', t),
+          onClick: () => handleExport('sql', tbl),
         },
         { separator: true },
         {
-          label: 'Tabloyu Boşalt (TRUNCATE)',
+          label: t('tbl.menu.truncate_table'),
           icon: <Eraser className="h-3.5 w-3.5" />,
           danger: true,
-          onClick: () => handleTruncate(t),
+          onClick: () => handleTruncate(tbl),
         },
         {
-          label: 'Tabloyu Sil (DROP)',
+          label: t('tbl.menu.drop_table'),
           icon: <Trash2 className="h-3.5 w-3.5" />,
           shortcut: 'Del',
           danger: true,
-          onClick: () => handleDropTable(t),
+          onClick: () => handleDropTable(tbl),
         },
       ],
     })
@@ -708,10 +714,10 @@ export default function TableExplorerPanel({
     onContextMenu({
       x: e.clientX,
       y: e.clientY,
-      title: `Sütun: ${col.name} (${col.udt_name})`,
+      title: t('tbl.menu.col_title', { name: col.name, type: col.udt_name }),
       items: [
         {
-          label: 'Artan Sırala (A → Z)',
+          label: t('tbl.menu.sort_asc'),
           icon: <ArrowUp className="h-3.5 w-3.5" />,
           onClick: () => {
             setOrderBy(col.name)
@@ -719,7 +725,7 @@ export default function TableExplorerPanel({
           },
         },
         {
-          label: 'Azalan Sırala (Z → A)',
+          label: t('tbl.menu.sort_desc'),
           icon: <ArrowDown className="h-3.5 w-3.5" />,
           onClick: () => {
             setOrderBy(col.name)
@@ -728,37 +734,37 @@ export default function TableExplorerPanel({
         },
         { separator: true },
         {
-          label: 'Bu Sütunda Filtre Ekle',
+          label: t('tbl.menu.filter_col'),
           icon: <Filter className="h-3.5 w-3.5" />,
           onClick: () => applyQuickFilter(col.name, 'ILIKE', ''),
         },
         {
-          label: 'NULL Olmayanları Göster',
+          label: t('tbl.menu.show_not_null'),
           icon: <Filter className="h-3.5 w-3.5" />,
           onClick: () => applyQuickFilter(col.name, 'IS NOT NULL'),
         },
         {
-          label: 'Sadece NULL Olanları Göster',
+          label: t('tbl.menu.show_only_null'),
           icon: <Filter className="h-3.5 w-3.5" />,
           onClick: () => applyQuickFilter(col.name, 'IS NULL'),
         },
         { separator: true },
         {
-          label: 'Sütun Adını Kopyala',
+          label: t('tbl.menu.copy_col_name'),
           icon: <Copy className="h-3.5 w-3.5" />,
           shortcut: 'Ctrl+C',
           onClick: () => {
             navigator.clipboard.writeText(col.name)
-            onToast('Kopyalandı', col.name, 'success')
+            onToast(t('common.copied'), col.name, 'success')
           },
         },
         {
-          label: 'Yeni Sütun Ekle',
+          label: t('tbl.menu.add_col'),
           icon: <Plus className="h-3.5 w-3.5" />,
           onClick: () => setAddColOpen(true),
         },
         {
-          label: 'Sütunu Sil',
+          label: t('tbl.menu.drop_col'),
           icon: <Trash2 className="h-3.5 w-3.5" />,
           danger: true,
           onClick: () => handleDropColumn(col.name),
@@ -792,7 +798,7 @@ export default function TableExplorerPanel({
       title: `${col.name}: ${preview.text.slice(0, 32)}`,
       items: [
         {
-          label: 'Hücreyi Düzenle',
+          label: t('tbl.menu.edit_cell'),
           icon: <Pencil className="h-3.5 w-3.5" />,
           shortcut: 'F2',
           onClick: () => {
@@ -801,7 +807,7 @@ export default function TableExplorerPanel({
           },
         },
         {
-          label: 'Detay / JSON Düzenleyicide Aç',
+          label: t('tbl.menu.open_json_editor'),
           icon: <FileCode2 className="h-3.5 w-3.5" />,
           onClick: () =>
             setJsonEditor({
@@ -816,40 +822,40 @@ export default function TableExplorerPanel({
             }),
         },
         {
-          label: 'Hücreyi NULL Yap',
+          label: t('tbl.menu.set_null'),
           icon: <Eraser className="h-3.5 w-3.5" />,
           disabled: !col.is_nullable,
           onClick: () => stageCellChange(row.ctid, col.name, null, row.data[col.name]),
         },
         { separator: true },
         {
-          label: 'Hücre Değerini Kopyala',
+          label: t('tbl.menu.copy_cell'),
           icon: <Copy className="h-3.5 w-3.5" />,
           shortcut: 'Ctrl+C',
           onClick: () => {
             navigator.clipboard.writeText(preview.isNull ? '' : preview.text)
-            onToast('Kopyalandı', 'Hücre değeri kopyalandı.', 'success')
+            onToast(t('common.copied'), t('tbl.toast.cell_copied'), 'success')
           },
         },
         {
-          label: 'Satırı JSON Olarak Kopyala',
+          label: t('tbl.menu.copy_row_json'),
           icon: <Copy className="h-3.5 w-3.5" />,
           onClick: () => {
             navigator.clipboard.writeText(JSON.stringify(row.data, null, 2))
-            onToast('Kopyalandı', 'Satır JSON olarak kopyalandı.', 'success')
+            onToast(t('common.copied'), t('tbl.toast.row_json_copied'), 'success')
           },
         },
         {
-          label: 'Satırı SQL INSERT Olarak Kopyala',
+          label: t('tbl.menu.copy_row_sql'),
           icon: <FileCode2 className="h-3.5 w-3.5" />,
           onClick: () => {
             navigator.clipboard.writeText(buildRowInsertSql())
-            onToast('Kopyalandı', 'SQL INSERT panoya kopyalandı.', 'success')
+            onToast(t('common.copied'), t('tbl.toast.row_sql_copied'), 'success')
           },
         },
         { separator: true },
         {
-          label: 'Bu Değere Göre Filtrele',
+          label: t('tbl.menu.filter_by_value'),
           icon: <Filter className="h-3.5 w-3.5" />,
           onClick: () =>
             preview.isNull
@@ -857,13 +863,13 @@ export default function TableExplorerPanel({
               : applyQuickFilter(col.name, '=', preview.text),
         },
         {
-          label: 'Satırı Çoğalt (Kopyala)',
+          label: t('tbl.menu.duplicate_row'),
           icon: <Plus className="h-3.5 w-3.5" />,
           onClick: () => handleDuplicateRow(row),
         },
         { separator: true },
         {
-          label: pendingDeletes.has(row.ctid) ? 'Silme İşaretini Kaldır' : 'Satırı Sil',
+          label: pendingDeletes.has(row.ctid) ? t('tbl.menu.unmark_delete') : t('tbl.menu.delete_row'),
           icon: <Trash2 className="h-3.5 w-3.5" />,
           shortcut: 'Del',
           danger: !pendingDeletes.has(row.ctid),
@@ -884,8 +890,8 @@ export default function TableExplorerPanel({
     return (
       <div className="flex h-full flex-col items-center justify-center p-6 text-center space-y-3">
         <Table2 className="h-10 w-10 text-muted-foreground" />
-        <h3 className="font-semibold">Tabloları incelemek için önce bir sunucuya bağlanın</h3>
-        <Button onClick={onGoToConnections}>Bağlantılara Git</Button>
+        <h3 className="font-semibold">{t('tbl.empty.disconnected_title')}</h3>
+        <Button onClick={onGoToConnections}>{t('tbl.empty.go_connections')}</Button>
       </div>
     )
   }
@@ -905,13 +911,13 @@ export default function TableExplorerPanel({
         <div className="h-14 px-3 flex items-center justify-between border-b shrink-0">
           <div className="min-w-0">
             <p className="text-xs font-semibold truncate font-mono-code">{session.database}</p>
-            <p className="text-[10px] text-muted-foreground">{tables.length} nesne • Sağ tık menülü</p>
+            <p className="text-[10px] text-muted-foreground">{t('tbl.sidebar.object_count', { count: tables.length })}</p>
           </div>
           <div className="flex items-center gap-1">
-            <Button variant="ghost" size="icon" className="h-7 w-7" onClick={onRefreshTables} title="Yenile (F5)">
+            <Button variant="ghost" size="icon" className="h-7 w-7" onClick={onRefreshTables} title={t('tbl.action.refresh_shortcut')}>
               <RefreshCw className="h-3.5 w-3.5" />
             </Button>
-            <Button variant="default" size="icon" className="h-7 w-7" onClick={() => setNewTableOpen(true)} title="Yeni Tablo Oluştur">
+            <Button variant="default" size="icon" className="h-7 w-7" onClick={() => setNewTableOpen(true)} title={t('tbl.action.new_table')}>
               <Plus className="h-3.5 w-3.5" />
             </Button>
           </div>
@@ -924,7 +930,7 @@ export default function TableExplorerPanel({
               onChange={(e) => setSchemaFilter(e.target.value)}
               className="w-full h-7 px-2 text-xs bg-background border border-input rounded-md font-mono-code"
             >
-              <option value="__ALL__">Tüm Şemalar</option>
+              <option value="__ALL__">{t('tbl.sidebar.all_schemas')}</option>
               {schemas.map((s) => (
                 <option key={s} value={s}>{s}</option>
               ))}
@@ -933,7 +939,7 @@ export default function TableExplorerPanel({
           <div className="relative">
             <Search className="h-3 w-3 absolute left-2.5 top-2 text-muted-foreground" />
             <Input
-              placeholder="Tablo ara..."
+              placeholder={t('tbl.sidebar.search_placeholder')}
               value={tableSearch}
               onChange={(e) => setTableSearch(e.target.value)}
               className="h-7 pl-7 text-xs"
@@ -944,21 +950,21 @@ export default function TableExplorerPanel({
         <ScrollArea className="flex-1 p-1.5">
           {filteredTables.length === 0 ? (
             <div className="p-4 text-center space-y-2">
-              <p className="text-xs text-muted-foreground">Tablo bulunamadı.</p>
+              <p className="text-xs text-muted-foreground">{t('tbl.sidebar.no_tables')}</p>
               <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => setNewTableOpen(true)}>
-                <Plus className="h-3 w-3 mr-1" /> Yeni Tablo
+                <Plus className="h-3 w-3 mr-1" /> {t('tbl.sidebar.new_table_short')}
               </Button>
             </div>
           ) : (
             <div className="space-y-0.5">
-              {filteredTables.map((t) => {
-                const isSelected = selectedTable?.schema === t.schema && selectedTable?.name === t.name
+              {filteredTables.map((tbl) => {
+                const isSelected = selectedTable?.schema === tbl.schema && selectedTable?.name === tbl.name
                 return (
                   <button
-                    key={`${t.schema}.${t.name}`}
+                    key={`${tbl.schema}.${tbl.name}`}
                     type="button"
-                    onClick={() => onSelectTable(t)}
-                    onContextMenu={(e) => openTableListMenu(e, t)}
+                    onClick={() => onSelectTable(tbl)}
+                    onContextMenu={(e) => openTableListMenu(e, tbl)}
                     className={`w-full flex items-center justify-between gap-1.5 rounded-md px-2 py-1.5 text-left text-xs transition-colors ${
                       isSelected
                         ? 'bg-secondary text-secondary-foreground font-medium'
@@ -966,14 +972,14 @@ export default function TableExplorerPanel({
                     }`}
                   >
                     <div className="flex items-center gap-1.5 min-w-0">
-                      {t.table_type === 'VIEW' ? (
+                      {tbl.table_type === 'VIEW' ? (
                         <Eye className="h-3.5 w-3.5 shrink-0 text-amber-500" />
                       ) : (
                         <Table2 className="h-3.5 w-3.5 shrink-0 text-primary" />
                       )}
-                      <span className="truncate font-mono-code">{t.name}</span>
+                      <span className="truncate font-mono-code">{tbl.name}</span>
                     </div>
-                    <span className="text-[10px] text-muted-foreground shrink-0">{t.size_pretty}</span>
+                    <span className="text-[10px] text-muted-foreground shrink-0">{tbl.size_pretty}</span>
                   </button>
                 )
               })}
@@ -987,13 +993,13 @@ export default function TableExplorerPanel({
         {!selectedTable ? (
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-center space-y-3">
             <Table2 className="h-12 w-12 text-muted-foreground/60" />
-            <h3 className="font-semibold text-base">Bir tablo seçin veya yeni tablo oluşturun</h3>
+            <h3 className="font-semibold text-base">{t('tbl.empty.select_title')}</h3>
             <p className="text-sm text-muted-foreground max-w-md">
-              Sol taraftan bir tabloya tıklayarak verileri elektronik tablo gibi düzenleyebilir veya <strong>sağ tıklayarak</strong> hızlı tablo işlemlerini açabilirsiniz.
+              {t('tbl.empty.select_desc_before')} <strong>{t('tbl.empty.select_desc_strong')}</strong> {t('tbl.empty.select_desc_after')}
             </p>
             <Button onClick={() => setNewTableOpen(true)}>
               <Plus className="h-4 w-4 mr-1.5" />
-              Yeni Tablo Oluştur
+              {t('tbl.action.new_table')}
             </Button>
           </div>
         ) : (
@@ -1006,7 +1012,9 @@ export default function TableExplorerPanel({
                 </h2>
                 {dataRes && (
                   <Badge variant="secondary" className="text-[11px] shrink-0">
-                    {dataRes.total_count.toLocaleString('tr-TR')} satır
+                    {t('tbl.header.row_count', {
+                      count: dataRes.total_count.toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US'),
+                    })}
                   </Badge>
                 )}
                 {dataRes && (
@@ -1025,7 +1033,7 @@ export default function TableExplorerPanel({
                       tab === 'data' ? 'bg-background shadow-sm font-medium' : 'text-muted-foreground'
                     }`}
                   >
-                    Veriler
+                    {t('tbl.tab.data')}
                   </button>
                   <button
                     type="button"
@@ -1034,7 +1042,7 @@ export default function TableExplorerPanel({
                       tab === 'structure' ? 'bg-background shadow-sm font-medium' : 'text-muted-foreground'
                     }`}
                   >
-                    Yapı
+                    {t('tbl.tab.structure')}
                   </button>
                 </div>
 
@@ -1042,15 +1050,15 @@ export default function TableExplorerPanel({
                   <>
                     <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => setImportOpen(true)}>
                       <Upload className="h-3.5 w-3.5 mr-1" />
-                      İçe Aktar
+                      {t('tbl.action.import')}
                     </Button>
                     <Button variant="outline" size="sm" className="h-8 text-xs" onClick={() => setExportOpen(true)}>
                       <Download className="h-3.5 w-3.5 mr-1" />
-                      Dışa Aktar
+                      {t('tbl.action.export')}
                     </Button>
                     <Button size="sm" className="h-8 text-xs" onClick={() => setAddRowOpen(true)}>
                       <Plus className="h-3.5 w-3.5 mr-1" />
-                      Satır Ekle
+                      {t('tbl.action.add_row')}
                     </Button>
                   </>
                 )}
@@ -1071,7 +1079,7 @@ export default function TableExplorerPanel({
                     <Search className="h-3.5 w-3.5 absolute left-2.5 top-2.5 text-muted-foreground" />
                     <Input
                       ref={searchInputRef}
-                      placeholder="Hızlı arama (Ctrl+F / Enter)..."
+                      placeholder={t('tbl.toolbar.quick_search')}
                       value={quickSearch}
                       onChange={(e) => setQuickSearch(e.target.value)}
                       className="h-8 pl-8 text-xs"
@@ -1085,10 +1093,10 @@ export default function TableExplorerPanel({
                     onClick={() => setShowFilters(!showFilters)}
                   >
                     <Filter className="h-3.5 w-3.5 mr-1" />
-                    Filtre {filters.length > 0 ? `(${filters.length})` : ''}
+                    {t('tbl.toolbar.filter')} {filters.length > 0 ? `(${filters.length})` : ''}
                   </Button>
 
-                  <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => loadData()} title="Yenile (F5)">
+                  <Button variant="outline" size="icon" className="h-8 w-8" onClick={() => loadData()} title={t('tbl.action.refresh_shortcut')}>
                     <RefreshCw className={`h-3.5 w-3.5 ${loadingData ? 'animate-spin' : ''}`} />
                   </Button>
 
@@ -1107,12 +1115,12 @@ export default function TableExplorerPanel({
                       }}
                     >
                       <Trash2 className="h-3.5 w-3.5 mr-1" />
-                      Seçilileri Sil ({selectedRows.size})
+                      {t('tbl.toolbar.delete_selected', { count: selectedRows.size })}
                     </Button>
                   )}
 
                   <span className="ml-auto text-[11px] text-muted-foreground hidden md:inline">
-                    Çift tık: Düzenle • Sağ tık: Hücre/Sütun Kısayolları
+                    {t('tbl.toolbar.hint')}
                   </span>
                 </div>
 
@@ -1148,7 +1156,7 @@ export default function TableExplorerPanel({
                             onChange={(e) =>
                               setFilters((prev) => prev.map((x, i) => (i === idx ? { ...x, value: e.target.value } : x)))
                             }
-                            placeholder="Değer..."
+                            placeholder={t('tbl.filter.value_placeholder')}
                             className="h-7 text-xs flex-1 max-w-xs"
                           />
                         )}
@@ -1174,7 +1182,7 @@ export default function TableExplorerPanel({
                           ])
                         }
                       >
-                        <Plus className="h-3 w-3 mr-1" /> Koşul Ekle
+                        <Plus className="h-3 w-3 mr-1" /> {t('tbl.filter.add_condition')}
                       </Button>
                       <Button
                         size="sm"
@@ -1184,7 +1192,7 @@ export default function TableExplorerPanel({
                           loadData({ offset: 0, filters })
                         }}
                       >
-                        Filtreleri Uygula
+                        {t('tbl.filter.apply')}
                       </Button>
                       {filters.length > 0 && (
                         <Button
@@ -1197,7 +1205,7 @@ export default function TableExplorerPanel({
                             loadData({ offset: 0, filters: [] })
                           }}
                         >
-                          Temizle
+                          {t('tbl.filter.clear')}
                         </Button>
                       )}
                     </div>
@@ -1254,13 +1262,13 @@ export default function TableExplorerPanel({
                         {dataRes.rows.length === 0 ? (
                           <tr>
                             <td colSpan={dataRes.columns.length + 1} className="p-10 text-center text-muted-foreground">
-                              Bu tabloda gösterilecek kayıt yok.{' '}
+                              {t('tbl.grid.empty')}{' '}
                               <button
                                 type="button"
                                 className="text-primary underline"
                                 onClick={() => setAddRowOpen(true)}
                               >
-                                Yeni satır ekleyin
+                                {t('tbl.grid.add_row_link')}
                               </button>
                             </td>
                           </tr>
@@ -1369,22 +1377,25 @@ export default function TableExplorerPanel({
                 {stagedCount > 0 && (
                   <div className="px-4 py-2 border-t bg-amber-500/15 flex items-center justify-between gap-3 shrink-0">
                     <div className="flex items-center gap-2 text-xs">
-                      <Badge variant="warning">{stagedCount} değişiklik bekliyor</Badge>
+                      <Badge variant="warning">{t('tbl.staged.pending_count', { count: stagedCount })}</Badge>
                       <span className="text-muted-foreground">
-                        {Object.keys(pendingUpdates).length} düzenleme, {pendingDeletes.size} silme (Ctrl+S ile kaydedin)
+                        {t('tbl.staged.summary', {
+                          updates: Object.keys(pendingUpdates).length,
+                          deletes: pendingDeletes.size,
+                        })}
                       </span>
                     </div>
                     <div className="flex items-center gap-2">
                       <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={clearStaged}>
                         <RotateCcw className="h-3.5 w-3.5 mr-1" />
-                        Geri Al
+                        {t('tbl.staged.revert')}
                       </Button>
                       <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => handleApplyStaged(true)}>
-                        SQL Önizle
+                        {t('tbl.staged.preview_sql')}
                       </Button>
                       <Button size="sm" className="h-7 text-xs" onClick={() => handleApplyStaged(false)} disabled={saving}>
                         {saving ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : <Save className="h-3.5 w-3.5 mr-1" />}
-                        Kaydet (Ctrl+S)
+                        {t('tbl.staged.save_shortcut')}
                       </Button>
                     </div>
                   </div>
@@ -1394,8 +1405,12 @@ export default function TableExplorerPanel({
                   <div className="h-10 px-4 border-t bg-muted/20 flex items-center justify-between text-xs shrink-0">
                     <div className="text-muted-foreground">
                       {dataRes.total_count === 0
-                        ? '0 kayıt'
-                        : `${offset + 1} - ${Math.min(offset + dataRes.rows.length, dataRes.total_count)} / ${dataRes.total_count.toLocaleString('tr-TR')} kayıt`}
+                        ? t('tbl.pagination.zero')
+                        : t('tbl.pagination.range', {
+                            from: offset + 1,
+                            to: Math.min(offset + dataRes.rows.length, dataRes.total_count),
+                            total: dataRes.total_count.toLocaleString(lang === 'tr' ? 'tr-TR' : 'en-US'),
+                          })}
                     </div>
                     <div className="flex items-center gap-2">
                       <select
@@ -1406,10 +1421,10 @@ export default function TableExplorerPanel({
                         }}
                         className="h-7 px-2 text-xs bg-background border border-input rounded-md"
                       >
-                        <option value={50}>50 satır</option>
-                        <option value={100}>100 satır</option>
-                        <option value={250}>250 satır</option>
-                        <option value={500}>500 satır</option>
+                        <option value={50}>{t('tbl.pagination.page_size', { count: 50 })}</option>
+                        <option value={100}>{t('tbl.pagination.page_size', { count: 100 })}</option>
+                        <option value={250}>{t('tbl.pagination.page_size', { count: 250 })}</option>
+                        <option value={500}>{t('tbl.pagination.page_size', { count: 500 })}</option>
                       </select>
                       <Button
                         variant="outline"
@@ -1443,9 +1458,9 @@ export default function TableExplorerPanel({
                   <div className="max-w-4xl space-y-6">
                     <div className="flex items-center justify-between flex-wrap gap-2 bg-muted/40 p-3 rounded-lg border">
                       <div className="text-xs text-muted-foreground space-x-3">
-                        <span>Boyut: <strong className="text-foreground">{structure.size_pretty}</strong></span>
-                        <span>Tahmini Satır: <strong className="text-foreground">{structure.estimated_rows}</strong></span>
-                        <span>Primary Key: <strong className="text-foreground font-mono-code">{structure.primary_keys.join(', ') || 'Yok'}</strong></span>
+                        <span>{t('tbl.struct.size')} <strong className="text-foreground">{structure.size_pretty}</strong></span>
+                        <span>{t('tbl.struct.estimated_rows')} <strong className="text-foreground">{structure.estimated_rows}</strong></span>
+                        <span>Primary Key: <strong className="text-foreground font-mono-code">{structure.primary_keys.join(', ') || t('common.none')}</strong></span>
                       </div>
                       <div className="flex items-center gap-1.5">
                         <Button
@@ -1454,10 +1469,10 @@ export default function TableExplorerPanel({
                           className="h-7 text-xs"
                           onClick={() => {
                             setDupTarget(selectedTable)
-                            setDupName(`${selectedTable.name}_kopya`)
+                            setDupName(`${selectedTable.name}${t('tbl.dup.suffix')}`)
                           }}
                         >
-                          <Copy className="h-3 w-3 mr-1" /> Çoğalt
+                          <Copy className="h-3 w-3 mr-1" /> {t('tbl.struct.duplicate')}
                         </Button>
                         <Button
                           variant="outline"
@@ -1468,13 +1483,13 @@ export default function TableExplorerPanel({
                             setRenameValue(selectedTable.name)
                           }}
                         >
-                          <Pencil className="h-3 w-3 mr-1" /> Yeniden Adlandır
+                          <Pencil className="h-3 w-3 mr-1" /> {t('common.rename')}
                         </Button>
                         <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => handleTruncate()}>
-                          Tabloyu Boşalt
+                          {t('tbl.struct.truncate')}
                         </Button>
                         <Button variant="destructive" size="sm" className="h-7 text-xs" onClick={() => handleDropTable()}>
-                          <Trash2 className="h-3 w-3 mr-1" /> Tabloyu Sil
+                          <Trash2 className="h-3 w-3 mr-1" /> {t('tbl.struct.drop_table')}
                         </Button>
                       </div>
                     </div>
@@ -1483,20 +1498,20 @@ export default function TableExplorerPanel({
                       <div className="flex items-center justify-between px-4 py-2.5 bg-muted/40 border-b">
                         <div className="flex items-center gap-2">
                           <Columns3 className="h-4 w-4 text-primary" />
-                          <h3 className="font-semibold text-sm">Sütunlar ({structure.columns.length})</h3>
+                          <h3 className="font-semibold text-sm">{t('tbl.struct.columns_count', { count: structure.columns.length })}</h3>
                         </div>
                         <Button size="sm" className="h-7 text-xs" onClick={() => setAddColOpen(true)}>
-                          <Plus className="h-3.5 w-3.5 mr-1" /> Sütun Ekle
+                          <Plus className="h-3.5 w-3.5 mr-1" /> {t('tbl.struct.add_col')}
                         </Button>
                       </div>
                       <table className="w-full text-xs">
                         <thead className="bg-muted/20 border-b">
                           <tr>
-                            <th className="px-4 py-2 text-left">Ad</th>
-                            <th className="px-4 py-2 text-left">Tip</th>
+                            <th className="px-4 py-2 text-left">{t('common.name')}</th>
+                            <th className="px-4 py-2 text-left">{t('tbl.struct.col_type')}</th>
                             <th className="px-4 py-2 text-left">NULL?</th>
-                            <th className="px-4 py-2 text-left">Varsayılan</th>
-                            <th className="px-4 py-2 text-right">İşlem</th>
+                            <th className="px-4 py-2 text-left">{t('tbl.struct.col_default')}</th>
+                            <th className="px-4 py-2 text-right">{t('tbl.struct.col_action')}</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y">
@@ -1511,7 +1526,7 @@ export default function TableExplorerPanel({
                                 {c.name}
                               </td>
                               <td className="px-4 py-2 font-mono-code text-muted-foreground">{c.udt_name}</td>
-                              <td className="px-4 py-2">{c.is_nullable ? 'Evet' : <Badge variant="secondary">NOT NULL</Badge>}</td>
+                              <td className="px-4 py-2">{c.is_nullable ? t('common.yes') : <Badge variant="secondary">NOT NULL</Badge>}</td>
                               <td className="px-4 py-2 font-mono-code text-muted-foreground">{c.default_value || '—'}</td>
                               <td className="px-4 py-2 text-right">
                                 <Button
@@ -1519,7 +1534,7 @@ export default function TableExplorerPanel({
                                   size="icon"
                                   className="h-7 w-7 text-destructive hover:text-destructive"
                                   onClick={() => handleDropColumn(c.name)}
-                                  title="Sütunu Sil"
+                                  title={t('tbl.menu.drop_col')}
                                 >
                                   <Trash2 className="h-3.5 w-3.5" />
                                 </Button>
@@ -1532,11 +1547,11 @@ export default function TableExplorerPanel({
 
                     <div className="rounded-lg border overflow-hidden">
                       <div className="px-4 py-2.5 bg-muted/40 border-b">
-                        <h3 className="font-semibold text-sm">İndeksler ({structure.indexes.length})</h3>
+                        <h3 className="font-semibold text-sm">{t('tbl.struct.indexes_count', { count: structure.indexes.length })}</h3>
                       </div>
                       <div className="p-3 space-y-2">
                         {structure.indexes.length === 0 ? (
-                          <p className="text-xs text-muted-foreground">İndeks yok.</p>
+                          <p className="text-xs text-muted-foreground">{t('tbl.struct.no_indexes')}</p>
                         ) : (
                           structure.indexes.map((idx) => (
                             <div key={idx.name} className="rounded border bg-card p-2.5">
@@ -1558,7 +1573,7 @@ export default function TableExplorerPanel({
                       <div className="rounded-lg border overflow-hidden">
                         <div className="px-4 py-2.5 bg-muted/40 border-b flex items-center gap-2">
                           <Link2 className="h-4 w-4 text-primary" />
-                          <h3 className="font-semibold text-sm">Yabancı Anahtarlar ({structure.foreign_keys.length})</h3>
+                          <h3 className="font-semibold text-sm">{t('tbl.struct.fks_count', { count: structure.foreign_keys.length })}</h3>
                         </div>
                         <div className="p-3 space-y-2 text-xs font-mono-code">
                           {structure.foreign_keys.map((fk) => (
@@ -1604,9 +1619,9 @@ export default function TableExplorerPanel({
       <Dialog open={addRowOpen} onOpenChange={setAddRowOpen}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>Yeni Satır Ekle</DialogTitle>
+            <DialogTitle>{t('tbl.menu.add_row')}</DialogTitle>
             <DialogDescription>
-              Boş bıraktığınız alanlar otomatik olarak varsayılan değeri kullanır.
+              {t('tbl.add_row.desc')}
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 max-h-[55vh] overflow-y-auto pr-1">
@@ -1629,7 +1644,13 @@ export default function TableExplorerPanel({
                 </div>
                 <Input
                   disabled={!!addRowNulls[col.name]}
-                  placeholder={col.default_value ? `Varsayılan: ${col.default_value}` : col.is_nullable ? 'Boş / Varsayılan' : 'Zorunlu / Auto'}
+                  placeholder={
+                    col.default_value
+                      ? t('tbl.add_row.default_placeholder', { value: col.default_value })
+                      : col.is_nullable
+                        ? t('tbl.add_row.nullable_placeholder')
+                        : t('tbl.add_row.required_placeholder')
+                  }
                   value={addRowValues[col.name] || ''}
                   onChange={(e) => setAddRowValues({ ...addRowValues, [col.name]: e.target.value })}
                   className="h-9 text-xs font-mono-code"
@@ -1638,10 +1659,10 @@ export default function TableExplorerPanel({
             ))}
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setAddRowOpen(false)}>İptal</Button>
+            <Button variant="outline" onClick={() => setAddRowOpen(false)}>{t('common.cancel')}</Button>
             <Button onClick={handleAddRow} disabled={saving}>
               {saving && <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />}
-              Satırı Ekle
+              {t('tbl.add_row.submit')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1651,8 +1672,8 @@ export default function TableExplorerPanel({
       <Dialog open={!!jsonEditor} onOpenChange={(o) => !o && setJsonEditor(null)}>
         <DialogContent className="max-w-xl">
           <DialogHeader>
-            <DialogTitle className="font-mono-code">{jsonEditor?.col.name} Düzenle</DialogTitle>
-            <DialogDescription>Tip: {jsonEditor?.col.data_type}</DialogDescription>
+            <DialogTitle className="font-mono-code">{t('tbl.json.title', { name: jsonEditor?.col.name ?? '' })}</DialogTitle>
+            <DialogDescription>{t('tbl.json.type', { type: jsonEditor?.col.data_type ?? '' })}</DialogDescription>
           </DialogHeader>
           <Textarea
             value={jsonEditor?.value || ''}
@@ -1670,7 +1691,7 @@ export default function TableExplorerPanel({
                 setJsonEditor(null)
               }}
             >
-              NULL Yap
+              {t('tbl.json.set_null')}
             </Button>
             <div className="flex gap-2">
               {jsonEditor?.col.data_type.toLowerCase().includes('json') && (
@@ -1682,11 +1703,11 @@ export default function TableExplorerPanel({
                       const pretty = JSON.stringify(JSON.parse(jsonEditor.value), null, 2)
                       setJsonEditor({ ...jsonEditor, value: pretty })
                     } catch {
-                      onToast('Geçersiz JSON', 'JSON sözdizimini kontrol edin.', 'destructive')
+                      onToast(t('tbl.toast.invalid_json'), t('tbl.toast.invalid_json_desc'), 'destructive')
                     }
                   }}
                 >
-                  Formatla
+                  {t('tbl.json.format')}
                 </Button>
               )}
               <Button
@@ -1701,7 +1722,7 @@ export default function TableExplorerPanel({
                   setJsonEditor(null)
                 }}
               >
-                Uygula
+                {t('common.apply')}
               </Button>
             </div>
           </DialogFooter>
@@ -1712,21 +1733,21 @@ export default function TableExplorerPanel({
       <Dialog open={previewSqlOpen} onOpenChange={setPreviewSqlOpen}>
         <DialogContent className="max-w-2xl">
           <DialogHeader>
-            <DialogTitle>Çalıştırılacak SQL Sorguları</DialogTitle>
-            <DialogDescription>Bu sorgular güvenli bir transaction içinde uygulanacak.</DialogDescription>
+            <DialogTitle>{t('tbl.preview.title')}</DialogTitle>
+            <DialogDescription>{t('tbl.preview.desc')}</DialogDescription>
           </DialogHeader>
           <pre className="p-3 rounded-md bg-muted font-mono-code text-xs overflow-auto max-h-[360px] whitespace-pre-wrap">
             {previewSqlList.join('\n')}
           </pre>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setPreviewSqlOpen(false)}>Kapat</Button>
+            <Button variant="outline" onClick={() => setPreviewSqlOpen(false)}>{t('common.close')}</Button>
             <Button
               onClick={async () => {
                 setPreviewSqlOpen(false)
                 await handleApplyStaged(false)
               }}
             >
-              Onayla ve Kaydet
+              {t('tbl.preview.confirm_save')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1736,9 +1757,9 @@ export default function TableExplorerPanel({
       <Dialog open={exportOpen} onOpenChange={setExportOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Verileri Dışa Aktar</DialogTitle>
+            <DialogTitle>{t('tbl.export.title')}</DialogTitle>
             <DialogDescription>
-              {selectedTable?.name} tablosu için format seçin (en fazla 1000 satır):
+              {t('tbl.export.desc', { name: selectedTable?.name ?? '' })}
             </DialogDescription>
           </DialogHeader>
           <div className="grid grid-cols-3 gap-2">
@@ -1762,9 +1783,9 @@ export default function TableExplorerPanel({
       <Dialog open={importOpen} onOpenChange={setImportOpen}>
         <DialogContent className="max-w-xl">
           <DialogHeader>
-            <DialogTitle>Toplu Veri İçe Aktar</DialogTitle>
+            <DialogTitle>{t('tbl.import.title')}</DialogTitle>
             <DialogDescription>
-              JSON dizisi veya CSV verisini yapıştırarak {selectedTable?.name} tablosuna tek seferde ekleyin.
+              {t('tbl.import.desc', { name: selectedTable?.name ?? '' })}
             </DialogDescription>
           </DialogHeader>
           <div className="flex gap-2">
@@ -1788,16 +1809,16 @@ export default function TableExplorerPanel({
             onChange={(e) => setImportContent(e.target.value)}
             placeholder={
               importFormat === 'json'
-                ? '[{"ad": "Ahmet"}, {"ad": "Ayşe"}]'
-                : 'ad\nAhmet\nAyşe'
+                ? t('tbl.import.json_placeholder')
+                : t('tbl.import.csv_placeholder')
             }
             className="min-h-[180px] font-mono-code text-xs"
           />
           <DialogFooter>
-            <Button variant="outline" onClick={() => setImportOpen(false)}>İptal</Button>
+            <Button variant="outline" onClick={() => setImportOpen(false)}>{t('common.cancel')}</Button>
             <Button onClick={handleImport} disabled={saving}>
               {saving && <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />}
-              İçe Aktar
+              {t('tbl.action.import')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1807,20 +1828,20 @@ export default function TableExplorerPanel({
       <Dialog open={addColOpen} onOpenChange={setAddColOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>Yeni Sütun Ekle</DialogTitle>
+            <DialogTitle>{t('tbl.menu.add_col')}</DialogTitle>
           </DialogHeader>
           <div className="space-y-3">
             <div>
-              <Label className="text-xs">Sütun Adı</Label>
+              <Label className="text-xs">{t('tbl.add_col.name')}</Label>
               <Input
                 value={newColName}
                 onChange={(e) => setNewColName(e.target.value)}
-                placeholder="telefon"
+                placeholder={t('tbl.add_col.name_placeholder')}
                 className="mt-1 font-mono-code h-9"
               />
             </div>
             <div>
-              <Label className="text-xs">Veri Tipi</Label>
+              <Label className="text-xs">{t('tbl.add_col.type')}</Label>
               <select
                 value={newColType}
                 onChange={(e) => setNewColType(e.target.value)}
@@ -1832,11 +1853,11 @@ export default function TableExplorerPanel({
               </select>
             </div>
             <div>
-              <Label className="text-xs">Varsayılan (İsteğe Bağlı)</Label>
+              <Label className="text-xs">{t('tbl.add_col.default')}</Label>
               <Input
                 value={newColDefault}
                 onChange={(e) => setNewColDefault(e.target.value)}
-                placeholder="NOW(), 0, 'aktif'"
+                placeholder={t('tbl.add_col.default_placeholder')}
                 className="mt-1 font-mono-code h-9"
               />
             </div>
@@ -1846,12 +1867,12 @@ export default function TableExplorerPanel({
                 checked={newColNullable}
                 onChange={(e) => setNewColNullable(e.target.checked)}
               />
-              NULL değer kabul etsin
+              {t('tbl.add_col.nullable')}
             </label>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setAddColOpen(false)}>İptal</Button>
-            <Button onClick={handleAddColumn} disabled={saving}>Ekle</Button>
+            <Button variant="outline" onClick={() => setAddColOpen(false)}>{t('common.cancel')}</Button>
+            <Button onClick={handleAddColumn} disabled={saving}>{t('tbl.add_col.submit')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -1860,7 +1881,7 @@ export default function TableExplorerPanel({
       <Dialog open={!!renameTarget} onOpenChange={(o) => !o && setRenameTarget(null)}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
-            <DialogTitle>Tabloyu Yeniden Adlandır</DialogTitle>
+            <DialogTitle>{t('tbl.rename.title')}</DialogTitle>
             <DialogDescription className="font-mono-code">{renameTarget?.name}</DialogDescription>
           </DialogHeader>
           <Input
@@ -1873,8 +1894,8 @@ export default function TableExplorerPanel({
             }}
           />
           <DialogFooter>
-            <Button variant="outline" onClick={() => setRenameTarget(null)}>İptal</Button>
-            <Button onClick={handleRenameTable}>Kaydet</Button>
+            <Button variant="outline" onClick={() => setRenameTarget(null)}>{t('common.cancel')}</Button>
+            <Button onClick={handleRenameTable}>{t('common.save')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -1883,12 +1904,12 @@ export default function TableExplorerPanel({
       <Dialog open={!!dupTarget} onOpenChange={(o) => !o && setDupTarget(null)}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
-            <DialogTitle>Tabloyu Çoğalt / Kopyala</DialogTitle>
+            <DialogTitle>{t('tbl.dup.title')}</DialogTitle>
             <DialogDescription className="font-mono-code">{dupTarget?.name}</DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
             <div>
-              <Label className="text-xs">Yeni Tablo Adı</Label>
+              <Label className="text-xs">{t('tbl.dup.new_name')}</Label>
               <Input
                 value={dupName}
                 onChange={(e) => setDupName(e.target.value)}
@@ -1902,14 +1923,14 @@ export default function TableExplorerPanel({
                 checked={dupIncludeData}
                 onChange={(e) => setDupIncludeData(e.target.checked)}
               />
-              Tablo içindeki verileri de kopyala
+              {t('tbl.dup.include_data')}
             </label>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setDupTarget(null)}>İptal</Button>
+            <Button variant="outline" onClick={() => setDupTarget(null)}>{t('common.cancel')}</Button>
             <Button onClick={handleDuplicateTable} disabled={saving}>
               {saving && <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />}
-              Kopyala
+              {t('common.copy')}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -514,6 +514,30 @@ pub struct AppSettings {
     pub auto_check_updates: bool,
     #[serde(default = "default_true")]
     pub auto_check_dependencies: bool,
+    #[serde(default = "default_language")]
+    pub language: String,
+    #[serde(default = "default_ui_font")]
+    pub ui_font: String,
+    #[serde(default)]
+    pub custom_ui_font: String,
+    #[serde(default)]
+    pub custom_code_font: String,
+    #[serde(default = "default_sql_preset")]
+    pub sql_color_preset: String,
+    #[serde(default)]
+    pub sql_colors: std::collections::HashMap<String, String>,
+    #[serde(default = "default_true")]
+    pub sql_syntax_highlight: bool,
+}
+
+fn default_language() -> String {
+    "auto".to_string()
+}
+fn default_ui_font() -> String {
+    "inter".to_string()
+}
+fn default_sql_preset() -> String {
+    "auto".to_string()
 }
 
 fn default_theme() -> String {
@@ -555,6 +579,13 @@ impl Default for AppSettings {
             auto_limit_sql: true,
             auto_check_updates: true,
             auto_check_dependencies: true,
+            language: default_language(),
+            ui_font: default_ui_font(),
+            custom_ui_font: String::new(),
+            custom_code_font: String::new(),
+            sql_color_preset: default_sql_preset(),
+            sql_colors: std::collections::HashMap::new(),
+            sql_syntax_highlight: true,
         }
     }
 }

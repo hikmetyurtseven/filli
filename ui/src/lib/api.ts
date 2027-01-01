@@ -23,24 +23,60 @@ import type {
   TableStructureResponse,
   UpdateRowOp,
 } from '@/types'
+import { getLang } from '@/lib/i18n'
+
+let tokenOverride: string | null = null
 
 function getFilliToken(): string {
+  if (tokenOverride) return tokenOverride
   if (typeof document === 'undefined') return ''
   const meta = document.querySelector('meta[name="filli-token"]')
   return meta?.getAttribute('content') || ''
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+/** Re-reads the per-process session token from the served index page (self-heals stale windows). */
+async function refreshFilliToken(): Promise<boolean> {
+  try {
+    const res = await fetch('/', { cache: 'no-store', credentials: 'same-origin' })
+    const html = await res.text()
+    const m = html.match(/name="filli-token"\s+content="([a-f0-9]+)"/i)
+    if (m) {
+      tokenOverride = m[1]
+      return true
+    }
+  } catch {
+    // ignore
+  }
+  return false
+}
+
+async function doFetch(path: string, init?: RequestInit): Promise<Response> {
   const token = getFilliToken()
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
+    'X-Filli-Lang': getLang(),
     ...(token ? { 'X-Filli-Token': token } : {}),
   }
-  const res = await fetch(path, {
+  return fetch(path, {
     credentials: 'same-origin',
+    cache: 'no-store',
     ...init,
     headers: { ...headers, ...(init?.headers as Record<string, string> | undefined) },
   })
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let res: Response
+  try {
+    res = await doFetch(path, init)
+  } catch {
+    // transient network hiccup: retry once
+    await new Promise((r) => setTimeout(r, 250))
+    res = await doFetch(path, init)
+  }
+  if (res.status === 401 && (await refreshFilliToken())) {
+    res = await doFetch(path, init)
+  }
   const text = await res.text()
   let data: unknown = {}
   if (text) {

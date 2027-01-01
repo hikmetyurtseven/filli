@@ -53,9 +53,10 @@ module.exports = {
         },
       },
       borderRadius: {
+        xl: "calc(var(--radius) * 1.3)",
         lg: "var(--radius)",
-        md: "calc(var(--radius) - 2px)",
-        sm: "calc(var(--radius) - 4px)",
+        md: "calc(var(--radius) * 0.72)",
+        sm: "calc(var(--radius) * 0.5)",
       },
       keyframes: {
         "accordion-down": {

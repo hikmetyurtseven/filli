@@ -29,6 +29,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { FloatingContextMenu, type ContextMenuState } from '@/components/ui/context-menu'
+import { LangFlag } from '@/components/Flags'
 import ConnectionsPanel from '@/components/ConnectionsPanel'
 import DatabasesPanel from '@/components/DatabasesPanel'
 import TableExplorerPanel from '@/components/TableExplorerPanel'
@@ -36,6 +37,8 @@ import SqlPanel from '@/components/SqlPanel'
 import SqlInstallerPanel from '@/components/SqlInstallerPanel'
 import SettingsPanel from '@/components/SettingsPanel'
 import { api } from '@/lib/api'
+import { applyAppearance } from '@/lib/appearance'
+import { I18nProvider, resolveLang, setCurrentLang, translate } from '@/lib/i18n'
 import {
   getEngineMeta,
   type ActiveSessionInfo,
@@ -77,80 +80,13 @@ const DEFAULT_SETTINGS: AppSettings = {
   auto_limit_sql: true,
   auto_check_updates: true,
   auto_check_dependencies: true,
-}
-
-const ACCENT_HSL: Record<string, { primary: string; fg: string }> = {
-  blue: { primary: '217.2 91.2% 59.8%', fg: '210 40% 98%' },
-  emerald: { primary: '160 84% 39%', fg: '0 0% 100%' },
-  violet: { primary: '262 83% 66%', fg: '0 0% 100%' },
-  amber: { primary: '38 92% 50%', fg: '222.2 84% 4.9%' },
-  rose: { primary: '347 77% 58%', fg: '0 0% 100%' },
-  cyan: { primary: '189 94% 43%', fg: '222.2 84% 4.9%' },
-  orange: { primary: '25 95% 53%', fg: '0 0% 100%' },
-}
-
-function applyAppearance(cfg: AppSettings) {
-  const root = document.documentElement
-  root.classList.remove(
-    'dark',
-    'theme-github',
-    'theme-github-dark',
-    'theme-dracula',
-    'theme-nord',
-    'theme-catppuccin',
-    'theme-tokyo-night',
-    'theme-emerald',
-    'theme-sunset',
-    'theme-monokai',
-    'theme-ocean',
-  )
-
-  const darkThemes = [
-    'dark',
-    'github-dark',
-    'dracula',
-    'nord',
-    'catppuccin',
-    'tokyo-night',
-    'emerald',
-    'sunset',
-    'monokai',
-    'ocean',
-  ]
-  if (darkThemes.includes(cfg.theme)) {
-    root.classList.add('dark')
-  }
-  if (cfg.theme !== 'dark' && cfg.theme !== 'default') {
-    root.classList.add(`theme-${cfg.theme}`)
-  }
-
-  // Accent override
-  if (cfg.accent_color && cfg.accent_color !== 'theme' && ACCENT_HSL[cfg.accent_color]) {
-    root.style.setProperty('--primary', ACCENT_HSL[cfg.accent_color].primary)
-    root.style.setProperty('--primary-foreground', ACCENT_HSL[cfg.accent_color].fg)
-    root.style.setProperty('--ring', ACCENT_HSL[cfg.accent_color].primary)
-  } else {
-    root.style.removeProperty('--primary')
-    root.style.removeProperty('--primary-foreground')
-    root.style.removeProperty('--ring')
-  }
-
-  // Font scale
-  const fs = cfg.font_scale === 'small' ? '13px' : cfg.font_scale === 'large' ? '15.5px' : '14px'
-  root.style.setProperty('--ui-font-size', fs)
-
-  // Border radius
-  const rad = cfg.border_radius === 'sharp' ? '0.15rem' : cfg.border_radius === 'rounded' ? '0.85rem' : '0.5rem'
-  root.style.setProperty('--radius', rad)
-
-  // Code font
-  const fontMap: Record<string, string> = {
-    jetbrains: '"JetBrains Mono", Consolas, monospace',
-    cascadia: '"Cascadia Code", Consolas, monospace',
-    fira: '"Fira Code", Consolas, monospace',
-    consolas: 'Consolas, "Courier New", monospace',
-  }
-  root.style.setProperty('--code-font', fontMap[cfg.code_font] || fontMap.jetbrains)
+  language: 'auto',
+  ui_font: 'inter',
+  custom_ui_font: '',
+  custom_code_font: '',
+  sql_color_preset: 'auto',
+  sql_colors: {},
+  sql_syntax_highlight: true,
 }
 
 export default function App() {
@@ -172,7 +108,18 @@ export default function App() {
   const [contextMenu, setContextMenu] = useState<ContextMenuState | null>(null)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
 
-  // Persistent SQL editor drafts (survives tab switches, page reloads, and app restarts via fili_data)
+  const lang = useMemo(() => resolveLang(settings.language), [settings.language])
+  const t = useCallback(
+    (key: string, params?: Record<string, string | number | null | undefined>) =>
+      translate(lang, key, params),
+    [lang],
+  )
+
+  useEffect(() => {
+    setCurrentLang(lang)
+  }, [lang])
+
+  // Persistent SQL editor drafts
   const [sqlDrafts, setSqlDrafts] = useState<Record<string, string>>(() => {
     try {
       const raw = localStorage.getItem('filli_sql_drafts_v1')
@@ -183,6 +130,7 @@ export default function App() {
   })
   const [sqlDraftSaved, setSqlDraftSaved] = useState(true)
   const sqlSaveTimerRef = useRef<number | null>(null)
+  const settingsSaveChainRef = useRef<Promise<void>>(Promise.resolve())
 
   const activeSqlDraftKey = useMemo(() => {
     if (!session.connected) return '__default__'
@@ -226,7 +174,6 @@ export default function App() {
     [activeSqlDraftKey],
   )
 
-  // Keyboard shortcut signal counters
   const [newSignal, setNewSignal] = useState(0)
   const [saveSignal, setSaveSignal] = useState(0)
   const [refreshSignal, setRefreshSignal] = useState(0)
@@ -237,7 +184,7 @@ export default function App() {
       const id = `${Date.now()}-${Math.random()}`
       setToasts((prev) => [...prev.slice(-3), { id, title, description, variant }])
       setTimeout(() => {
-        setToasts((prev) => prev.filter((t) => t.id !== id))
+        setToasts((prev) => prev.filter((item) => item.id !== id))
       }, 4200)
     },
     [],
@@ -297,7 +244,6 @@ export default function App() {
     applyAppearance(settings)
   }, [settings])
 
-  // Desktop window heartbeat & clean shutdown notification
   useEffect(() => {
     api.heartbeat().catch(() => {})
     const hb = setInterval(() => {
@@ -317,7 +263,6 @@ export default function App() {
     }
   }, [])
 
-  // Startup initialization + automatic dependency & version verification
   useEffect(() => {
     ;(async () => {
       try {
@@ -328,11 +273,18 @@ export default function App() {
           api.getSettings(),
           api.getSqlDrafts().catch(() => ({} as Record<string, string>)),
         ])
-        const mergedCfg = { ...DEFAULT_SETTINGS, ...cfg }
+        const mergedCfg: AppSettings = {
+          ...DEFAULT_SETTINGS,
+          ...cfg,
+          sql_colors: cfg?.sql_colors || {},
+        }
+        const initialLang = resolveLang(mergedCfg.language)
+        setCurrentLang(initialLang)
         setSession(sess)
         setConnections(conns)
         setHistory(hist)
         setSettings(mergedCfg)
+        applyAppearance(mergedCfg)
         if (remoteDrafts && Object.keys(remoteDrafts).length > 0) {
           setSqlDrafts((prev) => {
             const merged = { ...remoteDrafts, ...prev }
@@ -344,7 +296,6 @@ export default function App() {
             return merged
           })
         }
-        applyAppearance(mergedCfg)
         if (sess.connected) {
           setActivePanel('tables')
           await Promise.all([refreshDatabases(), refreshSchemaAndTables()])
@@ -354,10 +305,10 @@ export default function App() {
           setSystemStatus(sys)
           if (sys.update_available || !sys.dependencies_ok) {
             onToast(
-              'Sistem Güncelleme Bildirimi',
+              translate(initialLang, 'app.toast.updateTitle'),
               sys.update_available
-                ? `Yeni Filli sürümü (v${sys.latest_version}) mevcut! Ayarlar sekmesinden güncelleyebilirsiniz.`
-                : `${sys.missing_count} bağımlılık eksik. Ayarlar sekmesinden yükleyebilirsiniz.`,
+                ? translate(initialLang, 'app.toast.newVersion', { version: sys.latest_version })
+                : translate(initialLang, 'app.toast.missingDeps', { count: sys.missing_count }),
             )
           }
         }
@@ -379,7 +330,6 @@ export default function App() {
     }
   }, [activePanel, activeSqlDraftKey, activeSqlText])
 
-  // Global keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey
@@ -406,6 +356,9 @@ export default function App() {
         return
       }
       if (mod && (e.key === '/' || e.key.toLowerCase() === 'k')) {
+        // Allow Ctrl+/ inside SQL editor textarea to toggle line comments instead
+        const tag = (e.target as HTMLElement | null)?.tagName
+        if (activePanel === 'sql' && e.key === '/' && tag === 'TEXTAREA') return
         e.preventDefault()
         setShortcutsOpen((v) => !v)
         return
@@ -444,22 +397,45 @@ export default function App() {
       setSession(info)
       setSelectedTable(null)
       await Promise.all([refreshDatabases(), refreshSchemaAndTables()])
-      onToast('Veritabanı değiştirildi', `Aktif veritabanı: ${info.database}`, 'success')
+      onToast(t('app.toast.dbSwitched'), t('app.toast.activeDb', { db: info.database }), 'success')
       setActivePanel('tables')
     } catch (e) {
-      onToast('Geçiş hatası', (e as Error).message, 'destructive')
+      onToast(t('app.toast.switchError'), (e as Error).message, 'destructive')
     }
   }
 
-  const handleSaveSettings = async (next: AppSettings) => {
-    try {
-      const saved = await api.saveSettings(next)
-      setSettings(saved)
-      applyAppearance(saved)
-      onToast('Ayarlar kaydedildi', 'fili_data/fili_data.json güncellendi.', 'success')
-    } catch (e) {
-      onToast('Kaydedilemedi', (e as Error).message, 'destructive')
-    }
+  // Serialized, optimistic settings save so rapid clicks (fonts/colors/themes) never race or lose updates
+  const handleSaveSettings = async (next: AppSettings, silent = false) => {
+    const merged: AppSettings = { ...DEFAULT_SETTINGS, ...next, sql_colors: next.sql_colors || {} }
+    const nextLang = resolveLang(merged.language)
+    setCurrentLang(nextLang)
+    setSettings(merged)
+    applyAppearance(merged)
+
+    const job = settingsSaveChainRef.current.then(async () => {
+      try {
+        const saved = await api.saveSettings(merged)
+        const normalized: AppSettings = { ...DEFAULT_SETTINGS, ...saved, sql_colors: saved.sql_colors || {} }
+        setSettings(normalized)
+        applyAppearance(normalized)
+        if (!silent) {
+          onToast(
+            translate(nextLang, 'app.toast.settingsSaved'),
+            translate(nextLang, 'app.toast.settingsSavedDesc'),
+            'success',
+          )
+        }
+      } catch (e) {
+        onToast(translate(nextLang, 'app.toast.saveFailed'), (e as Error).message, 'destructive')
+      }
+    })
+    settingsSaveChainRef.current = job.catch(() => {})
+    return job
+  }
+
+  const handleToggleQuickLang = () => {
+    const nextLang = lang === 'tr' ? 'en' : 'tr'
+    handleSaveSettings({ ...settings, language: nextLang }, true)
   }
 
   const handleOpenSql = (sqlText: string) => {
@@ -476,8 +452,7 @@ export default function App() {
     }
   }
 
-  const settingsNeedsAttention =
-    !!systemStatus && (systemStatus.update_available || !systemStatus.dependencies_ok)
+  const settingsNeedsAttention = !!systemStatus && (systemStatus.update_available || !systemStatus.dependencies_ok)
 
   const navItems: {
     id: ActivePanel
@@ -486,14 +461,14 @@ export default function App() {
     icon: React.ReactNode
     blinkWarning?: boolean
   }[] = [
-    { id: 'connections', label: 'Bağlantılar', shortcut: 'Ctrl+1', icon: <Server className="h-4 w-4 shrink-0" /> },
-    { id: 'databases', label: 'Veritabanları', shortcut: 'Ctrl+2', icon: <Database className="h-4 w-4 shrink-0" /> },
-    { id: 'tables', label: 'Tablolar & Veri', shortcut: 'Ctrl+3', icon: <Table2 className="h-4 w-4 shrink-0" /> },
-    { id: 'sql', label: 'SQL Editörü', shortcut: 'Ctrl+4', icon: <Terminal className="h-4 w-4 shrink-0" /> },
-    { id: 'installer', label: 'SQL Kurulum Merkezi', shortcut: 'Ctrl+5', icon: <HardDriveDownload className="h-4 w-4 shrink-0" /> },
+    { id: 'connections', label: t('app.nav.connections'), shortcut: 'Ctrl+1', icon: <Server className="h-4 w-4 shrink-0" /> },
+    { id: 'databases', label: t('app.nav.databases'), shortcut: 'Ctrl+2', icon: <Database className="h-4 w-4 shrink-0" /> },
+    { id: 'tables', label: t('app.nav.tables'), shortcut: 'Ctrl+3', icon: <Table2 className="h-4 w-4 shrink-0" /> },
+    { id: 'sql', label: t('app.nav.sql'), shortcut: 'Ctrl+4', icon: <Terminal className="h-4 w-4 shrink-0" /> },
+    { id: 'installer', label: t('app.nav.installer'), shortcut: 'Ctrl+5', icon: <HardDriveDownload className="h-4 w-4 shrink-0" /> },
     {
       id: 'settings',
-      label: 'Ayarlar',
+      label: t('app.nav.settings'),
       shortcut: 'Ctrl+6',
       icon: <Settings className="h-4 w-4 shrink-0" />,
       blinkWarning: settingsNeedsAttention,
@@ -509,14 +484,14 @@ export default function App() {
       {/* Header */}
       <div className="flex h-14 items-center px-3.5 shrink-0">
         {!sidebarCollapsed && (
-          <div className="flex items-center gap-2 min-w-0">
-            <img src="/filli.svg" alt="Filli" className="h-7 w-7 rounded-md shrink-0" />
+          <div className="flex items-center gap-2.5 min-w-0">
+            <img src="/filli.svg" alt="Filli" className="h-7 w-7 rounded-lg shrink-0 shadow-sm" />
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <h1 className="text-base font-bold leading-none tracking-tight">Filli</h1>
-                <span className="text-[10px] text-muted-foreground font-mono-code">v1.0.5</span>
+                <span className="text-[10px] text-muted-foreground font-mono-code">v1.0.6</span>
               </div>
-              <p className="text-[10px] text-muted-foreground mt-0.5 truncate">Evrensel SQL Yöneticisi</p>
+              <p className="text-[10px] text-muted-foreground mt-0.5 truncate">{t('app.subtitle')}</p>
             </div>
           </div>
         )}
@@ -525,7 +500,7 @@ export default function App() {
           size="icon"
           className={sidebarCollapsed ? 'mx-auto h-9 w-9' : 'ml-auto h-8 w-8'}
           onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-          title={sidebarCollapsed ? 'Menüyü Genişlet' : 'Menüyü Daralt'}
+          title={sidebarCollapsed ? t('app.sidebar.expand') : t('app.sidebar.collapse')}
         >
           <PanelLeft className="h-4 w-4" />
         </Button>
@@ -538,7 +513,7 @@ export default function App() {
         <div className="p-2.5 border-b">
           {session.connected ? (
             <div
-              className={`rounded-md border p-2 text-xs ${
+              className={`rounded-xl border p-2.5 text-xs ${
                 session.environment === 'production'
                   ? 'border-destructive/50 bg-destructive/10'
                   : 'border-emerald-500/30 bg-emerald-500/10'
@@ -555,24 +530,22 @@ export default function App() {
                 </div>
                 <Badge
                   variant="outline"
-                  className="text-[9px] px-1 py-0 shrink-0"
+                  className="text-[9px] px-1.5 py-0 shrink-0"
                   style={{ borderColor: getEngineMeta(session.engine).badgeColor }}
                 >
                   {getEngineMeta(session.engine).shortLabel}
                 </Badge>
               </div>
-              <p className="text-[11px] text-muted-foreground font-mono-code truncate mt-0.5">
-                {session.database}
-              </p>
+              <p className="text-[11px] text-muted-foreground font-mono-code truncate mt-0.5">{session.database}</p>
               {session.environment === 'production' && (
                 <Badge variant="destructive" className="mt-1 text-[9px] px-1.5 py-0">
-                  CANLI ORTAM
+                  {t('app.status.production')}
                 </Badge>
               )}
             </div>
           ) : (
-            <div className="rounded-md border border-dashed p-2 text-[11px] text-muted-foreground text-center">
-              Sunucuya bağlı değil
+            <div className="rounded-xl border border-dashed p-2.5 text-[11px] text-muted-foreground text-center">
+              {t('app.status.notConnected')}
             </div>
           )}
         </div>
@@ -585,7 +558,7 @@ export default function App() {
             <Button
               key={item.id}
               variant={activePanel === item.id ? 'secondary' : 'ghost'}
-              className={`w-full h-9 relative border ${
+              className={`w-full h-9 relative border rounded-xl ${
                 item.blinkWarning
                   ? 'animate-warning-blink text-amber-500 dark:text-amber-300 border-amber-400 font-semibold'
                   : 'border-transparent'
@@ -596,11 +569,7 @@ export default function App() {
               {item.icon}
               {!sidebarCollapsed && <span className="ml-2 text-sm truncate">{item.label}</span>}
               {item.blinkWarning && (
-                <span
-                  className={`${
-                    sidebarCollapsed ? 'absolute top-1.5 right-1.5' : 'ml-auto'
-                  } inline-flex items-center gap-1`}
-                >
+                <span className={`${sidebarCollapsed ? 'absolute top-1.5 right-1.5' : 'ml-auto'} inline-flex items-center gap-1`}>
                   <AlertTriangle className="h-3.5 w-3.5 text-amber-400 animate-dot-blink" />
                 </span>
               )}
@@ -609,12 +578,12 @@ export default function App() {
         </nav>
       </div>
 
-      {/* Bottom Quick Items with Right-Click Context Menus */}
+      {/* Bottom Quick Items */}
       {!sidebarCollapsed && (
         <div className="flex h-40 flex-col border-t p-2 shrink-0">
           <div className="flex items-center justify-between mb-1 px-1">
             <h3 className="text-xs font-medium text-muted-foreground">
-              {session.connected ? 'Hızlı Tablolar' : 'Kayıtlı Sunucular'}
+              {session.connected ? t('app.quick.tables') : t('app.quick.servers')}
             </h3>
             <span className="text-[10px] text-muted-foreground">
               {session.connected ? tables.length : connections.length}
@@ -624,14 +593,14 @@ export default function App() {
             <div className="space-y-0.5">
               {session.connected ? (
                 tables.length === 0 ? (
-                  <p className="text-[11px] text-muted-foreground px-1 py-2">Tablo yok</p>
+                  <p className="text-[11px] text-muted-foreground px-1 py-2">{t('app.quick.noTables')}</p>
                 ) : (
-                  tables.slice(0, 15).map((t) => (
+                  tables.slice(0, 15).map((tbl) => (
                     <button
-                      key={`${t.schema}.${t.name}`}
+                      key={`${tbl.schema}.${tbl.name}`}
                       type="button"
                       onClick={() => {
-                        setSelectedTable(t)
+                        setSelectedTable(tbl)
                         setActivePanel('tables')
                       }}
                       onContextMenu={(e) => {
@@ -639,41 +608,41 @@ export default function App() {
                         setContextMenu({
                           x: e.clientX,
                           y: e.clientY,
-                          title: t.name,
+                          title: tbl.name,
                           items: [
                             {
-                              label: 'Tabloyu Aç',
+                              label: t('app.quick.openTable'),
                               icon: <Table2 className="h-3.5 w-3.5" />,
                               onClick: () => {
-                                setSelectedTable(t)
+                                setSelectedTable(tbl)
                                 setActivePanel('tables')
                               },
                             },
                             {
-                              label: 'SQL SELECT Sorgusu Aç',
+                              label: t('app.quick.openSelect'),
                               icon: <Terminal className="h-3.5 w-3.5" />,
-                              onClick: () => handleOpenSql(`SELECT * FROM "${t.name}" LIMIT 100;`),
+                              onClick: () => handleOpenSql(`SELECT * FROM "${tbl.name}" LIMIT 100;`),
                             },
                             {
-                              label: 'Tablo Adını Kopyala',
+                              label: t('app.quick.copyTableName'),
                               icon: <Copy className="h-3.5 w-3.5" />,
                               onClick: () => {
-                                navigator.clipboard.writeText(t.name)
-                                onToast('Kopyalandı', t.name, 'success')
+                                navigator.clipboard.writeText(tbl.name)
+                                onToast(t('common.copied'), tbl.name, 'success')
                               },
                             },
                           ],
                         })
                       }}
-                      className="w-full flex items-center gap-2 rounded-md px-2 py-1 hover:bg-accent text-left"
+                      className="w-full flex items-center gap-2 rounded-lg px-2 py-1 hover:bg-accent text-left"
                     >
                       <Table2 className="h-3 w-3 text-muted-foreground shrink-0" />
-                      <span className="text-xs truncate font-mono-code">{t.name}</span>
+                      <span className="text-xs truncate font-mono-code">{tbl.name}</span>
                     </button>
                   ))
                 )
               ) : connections.length === 0 ? (
-                <p className="text-[11px] text-muted-foreground px-1 py-2">Henüz bağlantı yok</p>
+                <p className="text-[11px] text-muted-foreground px-1 py-2">{t('app.quick.noConnections')}</p>
               ) : (
                 connections.slice(0, 8).map((c) => (
                   <button
@@ -688,7 +657,7 @@ export default function App() {
                         title: c.name,
                         items: [
                           {
-                            label: 'Hemen Bağlan',
+                            label: t('app.quick.connectNow'),
                             icon: <Plug className="h-3.5 w-3.5" />,
                             onClick: async () => {
                               try {
@@ -710,12 +679,12 @@ export default function App() {
                                 })
                                 await handleConnected(info)
                               } catch (err) {
-                                onToast('Bağlantı hatası', (err as Error).message, 'destructive')
+                                onToast(t('app.toast.connectError'), (err as Error).message, 'destructive')
                               }
                             },
                           },
                           {
-                            label: 'Sil',
+                            label: t('common.delete'),
                             icon: <Trash2 className="h-3.5 w-3.5" />,
                             danger: true,
                             onClick: async () => {
@@ -726,7 +695,7 @@ export default function App() {
                         ],
                       })
                     }}
-                    className="w-full flex items-center gap-2 rounded-md px-2 py-1 hover:bg-accent text-left"
+                    className="w-full flex items-center gap-2 rounded-lg px-2 py-1 hover:bg-accent text-left"
                   >
                     <span
                       className="h-2 w-2 rounded-full shrink-0"
@@ -743,189 +712,202 @@ export default function App() {
         </div>
       )}
 
-      {/* Footer Actions: Shortcuts & Clean Quit */}
+      {/* Footer Actions: Language Flag, Shortcuts & Quit */}
       <div className="border-t p-1.5 flex items-center justify-between gap-1 shrink-0">
         <Button
           variant="ghost"
           size={sidebarCollapsed ? 'icon' : 'sm'}
           className={sidebarCollapsed ? 'h-8 w-8 mx-auto' : 'h-7 text-[11px] flex-1 justify-start px-2'}
           onClick={() => setShortcutsOpen(true)}
-          title="Klavye Kısayolları (Ctrl+/)"
+          title={t('app.footer.shortcutsTitle')}
         >
           <Keyboard className="h-3.5 w-3.5 shrink-0" />
-          {!sidebarCollapsed && <span className="ml-1.5">Kısayollar</span>}
+          {!sidebarCollapsed && <span className="ml-1.5">{t('app.footer.shortcuts')}</span>}
         </Button>
         {!sidebarCollapsed && (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-7 w-7 text-muted-foreground hover:text-destructive"
-            onClick={handleQuitApp}
-            title="Filli'yi Kapat"
-          >
-            <Power className="h-3.5 w-3.5" />
-          </Button>
+          <>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 px-1.5 text-[10px] gap-1"
+              onClick={handleToggleQuickLang}
+              title={t('app.footer.switchLang')}
+            >
+              <LangFlag lang={lang} className="h-3.5 w-5" />
+              <span className="uppercase font-semibold">{lang}</span>
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7 text-muted-foreground hover:text-destructive"
+              onClick={handleQuitApp}
+              title={t('app.footer.quit')}
+            >
+              <Power className="h-3.5 w-3.5" />
+            </Button>
+          </>
         )}
       </div>
     </div>
   )
 
   return (
-    <div className="flex h-screen bg-background text-foreground overflow-hidden">
-      {settings.sidebar_position !== 'right' && sidebarNode}
+    <I18nProvider lang={lang}>
+      <div className="flex h-screen bg-background text-foreground overflow-hidden">
+        {settings.sidebar_position !== 'right' && sidebarNode}
 
-      {/* Main Content */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        {activePanel === 'connections' && (
-          <ConnectionsPanel
-            connections={connections}
-            session={session}
-            newTrigger={activePanel === 'connections' ? newSignal : 0}
-            onRefreshConnections={refreshConnections}
-            onConnected={handleConnected}
-            onDisconnected={handleDisconnected}
-            onOpenInstaller={() => setActivePanel('installer')}
-            onContextMenu={setContextMenu}
-            onToast={onToast}
-          />
-        )}
-        {activePanel === 'databases' && (
-          <DatabasesPanel
-            session={session}
-            databases={databases}
-            loading={loadingDbs}
-            newTrigger={activePanel === 'databases' ? newSignal : 0}
-            onRefresh={refreshDatabases}
-            onSwitchDatabase={handleSwitchDatabase}
-            onGoToConnections={() => setActivePanel('connections')}
-            onGoToTables={() => setActivePanel('tables')}
-            onOpenSql={handleOpenSql}
-            onContextMenu={setContextMenu}
-            onToast={onToast}
-          />
-        )}
-        {activePanel === 'tables' && (
-          <TableExplorerPanel
-            session={session}
-            schemas={schemas}
-            tables={tables}
-            selectedTable={selectedTable}
-            settings={settings}
-            newTrigger={activePanel === 'tables' ? newSignal : 0}
-            saveTrigger={saveSignal}
-            refreshTrigger={refreshSignal}
-            searchTrigger={searchSignal}
-            onSelectTable={setSelectedTable}
-            onRefreshTables={refreshSchemaAndTables}
-            onGoToConnections={() => setActivePanel('connections')}
-            onOpenSql={handleOpenSql}
-            onContextMenu={setContextMenu}
-            onToast={onToast}
-          />
-        )}
-        {activePanel === 'sql' && (
-          <SqlPanel
-            session={session}
-            tables={tables}
-            history={history}
-            autoLimit={settings.auto_limit_sql}
-            sql={activeSqlText}
-            draftSaved={sqlDraftSaved}
-            onSqlChange={handleSqlDraftChange}
-            onRefreshHistory={refreshHistory}
-            onSchemaChanged={refreshSchemaAndTables}
-            onGoToConnections={() => setActivePanel('connections')}
-            onContextMenu={setContextMenu}
-            onToast={onToast}
-          />
-        )}
-        {activePanel === 'installer' && (
-          <SqlInstallerPanel
-            onRefreshConnections={refreshConnections}
-            onConnected={handleConnected}
-            onToast={onToast}
-          />
-        )}
-        {activePanel === 'settings' && (
-          <SettingsPanel
-            settings={settings}
-            session={session}
-            systemStatus={systemStatus}
-            checkingSystem={checkingSystem}
-            onRefreshSystem={refreshSystemStatus}
-            onSave={handleSaveSettings}
-            onToast={onToast}
-          />
-        )}
-      </div>
+        <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+          {activePanel === 'connections' && (
+            <ConnectionsPanel
+              connections={connections}
+              session={session}
+              newTrigger={activePanel === 'connections' ? newSignal : 0}
+              onRefreshConnections={refreshConnections}
+              onConnected={handleConnected}
+              onDisconnected={handleDisconnected}
+              onOpenInstaller={() => setActivePanel('installer')}
+              onContextMenu={setContextMenu}
+              onToast={onToast}
+            />
+          )}
+          {activePanel === 'databases' && (
+            <DatabasesPanel
+              session={session}
+              databases={databases}
+              loading={loadingDbs}
+              newTrigger={activePanel === 'databases' ? newSignal : 0}
+              onRefresh={refreshDatabases}
+              onSwitchDatabase={handleSwitchDatabase}
+              onGoToConnections={() => setActivePanel('connections')}
+              onGoToTables={() => setActivePanel('tables')}
+              onOpenSql={handleOpenSql}
+              onContextMenu={setContextMenu}
+              onToast={onToast}
+            />
+          )}
+          {activePanel === 'tables' && (
+            <TableExplorerPanel
+              session={session}
+              schemas={schemas}
+              tables={tables}
+              selectedTable={selectedTable}
+              settings={settings}
+              newTrigger={activePanel === 'tables' ? newSignal : 0}
+              saveTrigger={saveSignal}
+              refreshTrigger={refreshSignal}
+              searchTrigger={searchSignal}
+              onSelectTable={setSelectedTable}
+              onRefreshTables={refreshSchemaAndTables}
+              onGoToConnections={() => setActivePanel('connections')}
+              onOpenSql={handleOpenSql}
+              onContextMenu={setContextMenu}
+              onToast={onToast}
+            />
+          )}
+          {activePanel === 'sql' && (
+            <SqlPanel
+              session={session}
+              tables={tables}
+              history={history}
+              autoLimit={settings.auto_limit_sql}
+              syntaxHighlight={settings.sql_syntax_highlight}
+              sql={activeSqlText}
+              draftSaved={sqlDraftSaved}
+              onSqlChange={handleSqlDraftChange}
+              onRefreshHistory={refreshHistory}
+              onSchemaChanged={refreshSchemaAndTables}
+              onGoToConnections={() => setActivePanel('connections')}
+              onContextMenu={setContextMenu}
+              onToast={onToast}
+            />
+          )}
+          {activePanel === 'installer' && (
+            <SqlInstallerPanel
+              onRefreshConnections={refreshConnections}
+              onConnected={handleConnected}
+              onToast={onToast}
+            />
+          )}
+          {activePanel === 'settings' && (
+            <SettingsPanel
+              settings={settings}
+              session={session}
+              systemStatus={systemStatus}
+              checkingSystem={checkingSystem}
+              onRefreshSystem={refreshSystemStatus}
+              onSave={handleSaveSettings}
+              onToast={onToast}
+            />
+          )}
+        </div>
 
-      {settings.sidebar_position === 'right' && sidebarNode}
+        {settings.sidebar_position === 'right' && sidebarNode}
 
-      {/* Global Right-Click Context Menu */}
-      <FloatingContextMenu menu={contextMenu} onClose={() => setContextMenu(null)} />
+        <FloatingContextMenu menu={contextMenu} onClose={() => setContextMenu(null)} />
 
-      {/* Keyboard Shortcuts Reference Modal */}
-      <Dialog open={shortcutsOpen} onOpenChange={setShortcutsOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Klavye & Sağ Tık Kısayolları</DialogTitle>
-            <DialogDescription>
-              Filli içindeki tüm kartlara, veritabanlarına, tablolara, sütunlara ve hücrelere sağ tıklayarak bağlam menüsünü açabilirsiniz.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-2 text-xs">
-            {[
-              ['Ctrl + 1..6', 'Paneller arasında hızlı geçiş'],
-              ['Ctrl + N', 'Yeni öğe (Bağlantı / Veritabanı / Satır / Tablo)'],
-              ['Ctrl + S', 'Bekleyen hücre değişikliklerini kaydet (Commit)'],
-              ['Ctrl + Enter', 'SQL editöründe sorguyu çalıştır'],
-              ['Ctrl + F', 'Tablo içi hızlı aramaya odaklan'],
-              ['F5', 'Aktif veriyi veya listeyi yenile'],
-              ['Çift Tık', 'Hücreyi düzenle / Veritabanına veya sunucuya bağlan'],
-              ['Sağ Tık', 'Öğe için gelişmiş işlemler menüsü'],
-              ['Ctrl + /', 'Bu kısayol penceresini aç/kapat'],
-            ].map(([k, desc]) => (
-              <div key={k} className="flex items-center justify-between py-1.5 border-b last:border-0">
-                <span className="text-muted-foreground">{desc}</span>
-                <kbd className="font-mono-code bg-muted px-2 py-0.5 rounded text-[11px] font-medium">{k}</kbd>
-              </div>
-            ))}
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* Toast Notifications */}
-      <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 w-80 pointer-events-none">
-        {toasts.map((t) => (
-          <div
-            key={t.id}
-            className={`pointer-events-auto rounded-lg border p-3 shadow-lg flex items-start gap-2.5 text-xs transition-all ${
-              t.variant === 'destructive'
-                ? 'bg-destructive text-destructive-foreground border-destructive'
-                : t.variant === 'success'
-                  ? 'bg-card border-emerald-500/50 text-foreground'
-                  : 'bg-card border-border text-foreground'
-            }`}
-          >
-            {t.variant === 'destructive' ? (
-              <XCircle className="h-4 w-4 shrink-0 mt-0.5" />
-            ) : t.variant === 'success' ? (
-              <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-            ) : null}
-            <div className="flex-1 min-w-0">
-              <p className="font-semibold">{t.title}</p>
-              {t.description && <p className="opacity-85 mt-0.5 break-words">{t.description}</p>}
+        {/* Keyboard Shortcuts Reference Modal */}
+        <Dialog open={shortcutsOpen} onOpenChange={setShortcutsOpen}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle>{t('app.shortcuts.title')}</DialogTitle>
+              <DialogDescription>{t('app.shortcuts.desc')}</DialogDescription>
+            </DialogHeader>
+            <div className="space-y-1.5 text-xs">
+              {[
+                ['Ctrl + 1..6', t('app.shortcuts.k1')],
+                ['Ctrl + N', t('app.shortcuts.k2')],
+                ['Ctrl + S', t('app.shortcuts.k3')],
+                ['Ctrl + Enter', t('app.shortcuts.k4')],
+                ['Ctrl + Space', t('app.shortcuts.k5')],
+                ['Ctrl + Shift + F', t('app.shortcuts.k6')],
+                ['Ctrl + F', t('app.shortcuts.k7')],
+                ['F5', t('app.shortcuts.k8')],
+                [t('app.shortcuts.doubleClick'), t('app.shortcuts.k9')],
+                [t('app.shortcuts.rightClick'), t('app.shortcuts.k10')],
+                ['Ctrl + /', t('app.shortcuts.k11')],
+              ].map(([k, desc]) => (
+                <div key={k} className="flex items-center justify-between py-1.5 border-b last:border-0">
+                  <span className="text-muted-foreground">{desc}</span>
+                  <kbd className="font-mono-code bg-muted px-2 py-0.5 rounded-md text-[11px] font-medium shrink-0 ml-2">{k}</kbd>
+                </div>
+              ))}
             </div>
-            <button
-              type="button"
-              onClick={() => setToasts((prev) => prev.filter((x) => x.id !== t.id))}
-              className="opacity-70 hover:opacity-100"
+          </DialogContent>
+        </Dialog>
+
+        {/* Toast Notifications */}
+        <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 w-80 pointer-events-none">
+          {toasts.map((toast) => (
+            <div
+              key={toast.id}
+              className={`pointer-events-auto rounded-xl border p-3 shadow-lg flex items-start gap-2.5 text-xs transition-all ${
+                toast.variant === 'destructive'
+                  ? 'bg-destructive text-destructive-foreground border-destructive'
+                  : toast.variant === 'success'
+                    ? 'bg-card border-emerald-500/50 text-foreground'
+                    : 'bg-card border-border text-foreground'
+              }`}
             >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        ))}
+              {toast.variant === 'destructive' ? (
+                <XCircle className="h-4 w-4 shrink-0 mt-0.5" />
+              ) : toast.variant === 'success' ? (
+                <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
+              ) : null}
+              <div className="flex-1 min-w-0">
+                <p className="font-semibold">{toast.title}</p>
+                {toast.description && <p className="opacity-85 mt-0.5 break-words">{toast.description}</p>}
+              </div>
+              <button
+                type="button"
+                onClick={() => setToasts((prev) => prev.filter((x) => x.id !== toast.id))}
+                className="opacity-70 hover:opacity-100"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
       </div>
-    </div>
+    </I18nProvider>
   )
 }

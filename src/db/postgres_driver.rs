@@ -40,12 +40,12 @@ pub async fn connect_client(params: &ConnectionTestRequest) -> Result<Client> {
             let tls_builder = TlsConnector::builder()
                 .danger_accept_invalid_certs(allow_invalid)
                 .build()
-                .context("TLS yapılandırılamadı")?;
+                .with_context(|| tr!("TLS yapılandırılamadı", "Failed to configure TLS"))?;
             let connector = MakeTlsConnector::new(tls_builder);
             let (client, connection) = cfg
                 .connect(connector)
                 .await
-                .map_err(|e| anyhow!("SSL bağlantısı başarısız: {}", e))?;
+                .map_err(|e| anyhow!("{}", tr!("SSL bağlantısı başarısız: {}", "SSL connection failed: {}", e)))?;
             tokio::spawn(async move {
                 let _ = connection.await;
             });
@@ -67,7 +67,7 @@ pub async fn connect_client(params: &ConnectionTestRequest) -> Result<Client> {
             let (client, connection) = cfg
                 .connect(NoTls)
                 .await
-                .map_err(|e| anyhow!("Bağlantı başarısız: {}", e))?;
+                .map_err(|e| anyhow!("{}", tr!("Bağlantı başarısız: {}", "Connection failed: {}", e)))?;
             tokio::spawn(async move {
                 let _ = connection.await;
             });
@@ -77,7 +77,7 @@ pub async fn connect_client(params: &ConnectionTestRequest) -> Result<Client> {
             let (client, connection) = cfg
                 .connect(NoTls)
                 .await
-                .map_err(|e| anyhow!("Bağlantı başarısız: {}", e))?;
+                .map_err(|e| anyhow!("{}", tr!("Bağlantı başarısız: {}", "Connection failed: {}", e)))?;
             tokio::spawn(async move {
                 let _ = connection.await;
             });
@@ -97,7 +97,7 @@ pub async fn test_connection(params: &ConnectionTestRequest) -> ConnectionTestRe
             match row {
                 Ok(r) => ConnectionTestResponse {
                     ok: true,
-                    message: "Bağlantı başarılı!".to_string(),
+                    message: tr!("Bağlantı başarılı!", "Connection successful!"),
                     version: Some(r.get(0)),
                     latency_ms,
                     database: Some(r.get(1)),
@@ -105,7 +105,11 @@ pub async fn test_connection(params: &ConnectionTestRequest) -> ConnectionTestRe
                 },
                 Err(e) => ConnectionTestResponse {
                     ok: false,
-                    message: format!("Sunucu bilgisi alınamadı: {}", e),
+                    message: tr!(
+                        "Sunucu bilgisi alınamadı: {}",
+                        "Failed to retrieve server information: {}",
+                        e
+                    ),
                     version: None,
                     latency_ms,
                     database: None,
@@ -181,7 +185,7 @@ pub async fn create_database(
 ) -> Result<String> {
     let name = req.name.trim();
     if name.is_empty() {
-        return Err(anyhow!("Veritabanı adı boş olamaz."));
+        return Err(anyhow!("{}", tr!("Veritabanı adı boş olamaz.", "Database name cannot be empty.")));
     }
     let q = quote_ident(engine, name);
     let mut sql = format!("CREATE DATABASE {}", q);
@@ -244,7 +248,7 @@ pub async fn drop_database(
 ) -> Result<String> {
     let name = req.name.trim();
     if name.is_empty() {
-        return Err(anyhow!("Veritabanı adı boş olamaz."));
+        return Err(anyhow!("{}", tr!("Veritabanı adı boş olamaz.", "Database name cannot be empty.")));
     }
     if req.force && engine == SqlEngine::Postgres {
         let terminate = format!(
@@ -629,7 +633,7 @@ pub async fn apply_changes(
             affected_rows: 0,
             executed_sql: statements,
             execution_ms: start.elapsed().as_millis() as u64,
-            message: "SQL önizlemesi hazırlandı.".to_string(),
+            message: tr!("SQL önizlemesi hazırlandı.", "SQL preview prepared."),
         });
     }
 
@@ -639,7 +643,7 @@ pub async fn apply_changes(
         let count = tx
             .execute(stmt, &[])
             .await
-            .map_err(|e| anyhow!("SQL Hatası ({}): {}", stmt, e))?;
+            .map_err(|e| anyhow!("{}", tr!("SQL Hatası ({}): {}", "SQL Error ({}): {}", stmt, e)))?;
         affected += count;
     }
     tx.commit().await?;
@@ -649,7 +653,11 @@ pub async fn apply_changes(
         affected_rows: affected,
         executed_sql: statements,
         execution_ms: start.elapsed().as_millis() as u64,
-        message: format!("{} satır başarıyla güncellendi.", affected),
+        message: tr!(
+            "{} satır başarıyla güncellendi.",
+            "{} row(s) updated successfully.",
+            affected
+        ),
     })
 }
 
@@ -667,7 +675,10 @@ pub async fn execute_sql(client: &Client, req: &SqlExecuteRequest) -> SqlExecute
             ok: false,
             results: vec![],
             execution_ms: 0,
-            error: Some("Çalıştırılacak SQL sorgusu boş.".to_string()),
+            error: Some(tr!(
+                "Çalıştırılacak SQL sorgusu boş.",
+                "SQL query to execute is empty."
+            )),
         };
     }
 
@@ -703,7 +714,7 @@ pub async fn execute_sql(client: &Client, req: &SqlExecuteRequest) -> SqlExecute
                                 columns: std::mem::take(&mut current_cols),
                                 rows: std::mem::take(&mut current_rows),
                                 row_count: affected,
-                                command_tag: format!("{} satır", affected),
+                                command_tag: tr!("{} satır", "{} rows", affected),
                                 truncated,
                             });
                             in_row_set = false;
@@ -714,7 +725,11 @@ pub async fn execute_sql(client: &Client, req: &SqlExecuteRequest) -> SqlExecute
                                 columns: vec![],
                                 rows: vec![],
                                 row_count: affected,
-                                command_tag: format!("Tamamlandı ({} satır etkilendi)", affected),
+                                command_tag: tr!(
+                                    "Tamamlandı ({} satır etkilendi)",
+                                    "Completed ({} rows affected)",
+                                    affected
+                                ),
                                 truncated: false,
                             });
                         }
@@ -730,7 +745,7 @@ pub async fn execute_sql(client: &Client, req: &SqlExecuteRequest) -> SqlExecute
                     columns: current_cols,
                     rows: current_rows,
                     row_count: count,
-                    command_tag: format!("{} satır", count),
+                    command_tag: tr!("{} satır", "{} rows", count),
                     truncated,
                 });
             }

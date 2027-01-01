@@ -1,88 +1,158 @@
-# Filli — Evrensel Modern SQL Yöneticisi (v1.0.5)
+<div align="center">
 
-[![Rust](https://img.shields.io/badge/backend-Rust-orange?logo=rust)](https://www.rust-lang.org/)
-[![React](https://img.shields.io/badge/UI-React%20%2B%20gemiui-2563eb?logo=react)](https://github.com/MarkShawn2020/gemiui)
-[![Multi-SQL](https://img.shields.io/badge/SQL-PostgreSQL%20%7C%20MySQL%20%7C%20MariaDB%20%7C%20SQLite%20%7C%20MSSQL%20%7C%20ClickHouse%20%7C%20CockroachDB-10b981)](#desteklenen-sql-dilleri)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+<img src="ui/public/filli.svg" alt="Filli Logo" width="84" height="84" />
 
-**Filli**, **Rust** arka ucu (`Tokio` + `Axum`) ve [`MarkShawn2020/gemiui`](https://github.com/MarkShawn2020/gemiui) tasarım sistemine dayalı modern React + Tailwind + `shadcn/ui` arayüzü ile geliştirilmiş, **arka planda CMD/konsol penceresi açmayan**, hem **Kurulumlu (Setup / .deb)** hem de **Kurulumsuz (Portable)** seçeneklere sahip çoklu SQL yönetim uygulamasıdır.
+# Filli — Modern Evrensel SQL Yöneticisi
 
----
+**Rust (`Tokio` + `Axum`) yüksek performanslı arka ucu ve modern, yumuşak React arayüzü ile 7 SQL motorunu tek bir masaüstü uygulamasında yönetin.**
 
-## Desteklenen SQL Dilleri ve Motorları
+<p>
+  <a href="README.md"><img src="https://img.shields.io/badge/%F0%9F%87%B9%F0%9F%87%B7%20T%C3%BCrk%C3%A7e-Aktif-2563eb?style=for-the-badge" alt="Türkçe" /></a>
+  &nbsp;
+  <a href="README.en.md"><img src="https://img.shields.io/badge/%F0%9F%87%AC%F0%9F%87%A7%20English-Switch%20to%20English-1e293b?style=for-the-badge" alt="English" /></a>
+</p>
 
-1. **PostgreSQL** (`tokio-postgres` + SSL/TLS — Supabase, Neon, Render, AWS RDS uyumlu)
-2. **MySQL** (`mysql_async` + SSL/TLS — MySQL 5.7 / 8.0 / 8.4)
-3. **MariaDB** (`mysql_async` + SSL/TLS — MariaDB 10.x / 11.x)
-4. **SQLite** (`rusqlite` gömülü motor — harici kurulum gerektirmeden tek tıkla `.db` / `.sqlite` / `:memory:`)
-5. **Microsoft SQL Server / T-SQL** (`tiberius` TDS 8.0 + SSL/TLS — SQL Server 2016–2025 & Azure SQL)
-6. **ClickHouse** (Analitik OLAP SQL)
-7. **CockroachDB** (Dağıtık Bulut SQL)
+<p>
+  <a href="https://github.com/hikmetyurtseven/filli/releases/latest"><img src="https://img.shields.io/badge/s%C3%BCr%C3%BCm-v1.0.6-2563eb?style=flat-square" alt="v1.0.6" /></a>
+  <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Backend-Rust%20(Tokio%20%2B%20Axum)-orange?style=flat-square&logo=rust" alt="Rust" /></a>
+  <a href="https://github.com/MarkShawn2020/gemiui"><img src="https://img.shields.io/badge/UI-React%20%2B%20gemiui-3b82f6?style=flat-square&logo=react" alt="React + gemiui" /></a>
+  <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Linux-64748b?style=flat-square" alt="Windows & Linux" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/Lisans-MIT-10b981?style=flat-square" alt="MIT License" /></a>
+</p>
 
----
+[Özellikler](#-öne-çıkan-özellikler) • [Desteklenen SQL Motorları](#-desteklenen-sql-motorları) • [Güvenlik Mimarisi](#-güvenlik-mimarisi) • [Kurulum](#-i̇ndirme-ve-kurulum) • [Kısayollar](#%EF%B8%8F-klavye-kısayolları) • [Kaynaktan Derleme](#-kaynaktan-derleme)
 
-## v1.0.5 Öne Çıkan Özellikler — Akıllı SQL Editörü & Güvenlik
-
-- **Kalıcı SQL Taslakları (`fili_data`):** SQL editöründe yazdığınız komutlar artık sayfa geçişlerinde, yenilemelerde ve uygulama yeniden başlatıldığında otomatik olarak korunur (varsayılan şablon kullanıcı kodunun üzerine yazmaz).
-- **7 SQL Dili İçin Canlı Hata Ayıklayıcı & Tek Tıkla Otomatik Düzeltme:** PostgreSQL, MySQL, MariaDB, SQLite, MSSQL (T-SQL), ClickHouse ve CockroachDB sözdizimi hatalarını (kapatılmamış tırnak/parantez, yazım hataları, gereksiz virgül, `= NULL`, motor uyumsuzlukları örn. `LIMIT` ↔ `TOP`, `ILIKE` ↔ `LIKE`, `::tip` ↔ `CAST()`, `IFNULL`/`COALESCE`/`ISNULL`, `NOW()`/`GETDATE()`, `AUTO_INCREMENT`/`SERIAL`/`IDENTITY`, `TRUNCATE` SQLite, ClickHouse `ENGINE`) ve çalışma zamanı sunucu hatalarını (yakın tablo/sütun adı önerisi dahil) tespit eder ve tek tıkla düzeltir.
-- **Bağlama Duyarlı SQL Yazma Yardımcısı (IntelliSense & Şema Paneli):** `Ctrl+Space` veya yazarken otomatik açılan tamamlama (`tablo.`, `takma_ad.`, canlı sütun/tablo önerileri, motor uyumlu fonksiyonlar, veri tipleri, şablonlar), satır numaralı hata göstergesi, SQL biçimlendirici (`Ctrl+Shift+F`) ve sağda etkileşimli Şema & Söz Dizimi Rehberi.
-- **Yerel API Kimlik Doğrulaması & CSRF/DNS-Rebinding Koruması:** Her başlatmada kriptografik oturum anahtarı (`X-Filli-Token` + `HttpOnly; SameSite=Strict` çerez), sıkı `Host` / `Origin` / `Sec-Fetch-Site` doğrulaması ve güvenlik başlıkları (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`).
-- **DPAPI Şifre Koruması & Sıkı İzinler:** Windows'ta kayıtlı bağlantı şifreleri `DPAPI` ile şifrelenir (eski düz metin şifreler otomatik yükseltilir); Unix'te `fili_data` `0700`, yapılandırma/günlük dosyaları `0600` izinle korunur.
-- **Varsayılan TLS/SSL Sertifika Doğrulaması:** PostgreSQL, MySQL, MariaDB, MSSQL ve ClickHouse sürücülerinde sertifika doğrulaması varsayılan olarak açıktır (isteğe bağlı `allow_invalid_certs` seçeneği).
-- **Güvenli SSH Kurulum & Otomatik Güncelleme Doğrulaması:** Uzak SSH kurulum betikleri komut enjeksiyonuna karşı korumalıdır; otomatik güncelleyici `SHA256SUMS.txt` ile zorunlu SHA-256 doğrulaması yapar.
-- **SQL Ters Eğik Çizgi (`\`) Kaçış Düzeltmesi:** MySQL, MariaDB ve ClickHouse için motora özgü güvenli string kaçışı (`quote_literal_for`).
-- **Gelişmiş Sağ Tık Bağlam Menüsü & Klavye Kısayolları**
-  - Bağlantı kartları, veritabanları, tablolar, sütun başlıkları, veri hücreleri ve sorgu geçmişi üzerinde zengin **sağ tık menüleri** (veritabanı/tablo yeniden adlandırma `F2`, silme `Del`, tablo ve satır çoğaltma `Ctrl+D`, hücreyi `NULL` yapma, hücre değerine göre anında filtreleme, satırı `SQL INSERT` veya `JSON` kopyalama vb.).
-  - Global kısayollar: `Ctrl+1..6`, `Ctrl+N`, `Ctrl+S`, `Ctrl+Enter`, `Ctrl+F`, `F5`, `Ctrl+/`.
-- **Sıfır CMD / Konsol Penceresi**
-  - Windows GUI alt sistemi (`windows_subsystem = "windows"`) ve görünmez alt süreç yönetimi sayesinde açılışta veya kullanım sırasında hiçbir siyah CMD penceresi açılmaz.
-- **Tek Tıkla Yerel & Uzak (SSH) SQL Kurulum Merkezi**
-  - Önce **Yerel Bilgisayara** mı yoksa **Uzak Sunucuya (SSH)** mı kurulacağını seçin.
-  - Uzak sunucularda işletim sistemini, dağıtım sürümünü ve paket yöneticisini (`apt`, `dnf`, `yum`, `pacman`, `zypper`, `apk`) otomatik tespit eder ve seçilen SQL motorunu uzaktan kurup Filli bağlantılarına kaydeder.
-- **Otomatik Sürüm & Bağımlılık Doğrulama (Sarı Yanıp Sönen Bildirim)**
-  - Açılışta sistem bağımlılıklarını ve GitHub üzerindeki en güncel Filli sürümünü otomatik kontrol eder.
-  - Eksik bağımlılık veya yeni Filli sürümü varsa **Ayarlar** sekmesi sarı yanıp sönerek uyarır; onayınızla tek tıkla bağımlılıkları veya Filli'yi günceller.
-- **12 Modern Tema & Geniş Arayüz Özelleştirme**
-  - `Filli Gece`, `Filli Açık`, `Dracula`, `GitHub Açık`, `GitHub Koyu`, `Nord`, `Catppuccin Mocha`, `Tokyo Night`, `Zümrüt Siber`, `Gün Batımı (Rose Pine)`, `Monokai Pro`, `Derin Okyanus`.
-  - Özel vurgu rengi (8 renk), yazı boyutu, tablo yoğunluğu, sol/sağ kenar çubuğu, köşe yuvarlaklığı, zebra satırlar ve kod yazı tipi seçimi.
-- **`fili_data` Birleşik Kayıt Yapısı**
-  - Hem kurulumlu hem kurulumsuz sürümde tüm yapılandırmalar, bağlantılar, sorgu geçmişi, yerel SQLite dosyaları ve uygulama günlükleri `fili_data` (`fili_data/fili_data.json` ve `fili_data/filli.log`) içinde tutulur.
+</div>
 
 ---
 
-## İndirme ve Kurulum Seçenekleri
+## Neden Filli?
 
-### Windows (`windows-release/`)
-1. **Kurulumlu Sürüm (Önerilen):**
-   - [`windows-release/Filli-Setup-1.0.5-x86_64.exe`](windows-release/Filli-Setup-1.0.5-x86_64.exe) sihirbazını çalıştırın. Kurulum sırasında gerekli bağımlılıklar (VC++ Runtime, Edge WebView2, OpenSSH) otomatik doğrulanıp yüklenir, `fili_data` klasörü ve Masaüstü/Başlat kısayolları oluşturulur.
+**Filli**, ağır JVM/Electron tabanlı veritabanı araçlarına hafif, hızlı ve güvenli bir alternatif olarak tasarlanmıştır. Tek bir yerel **Rust** ikilisi olarak çalışır, Windows'ta arka planda hiçbir siyah CMD/konsol penceresi açmaz ve **tamamen çevrimdışı** çalışan akıllı SQL hata ayıklayıcı + otomatik tamamlama motoru ile günlük veritabanı geliştirme süreçlerini hızlandırır.
+
+---
+
+## ✨ Öne Çıkan Özellikler
+
+### 🧠 Akıllı SQL Editörü (Çevrimdışı, API Anahtarı Gerektirmez)
+- **Global Standartlarda Sözdizimi Renklendirme:** `SELECT`, `FROM`, operatörler, fonksiyonlar, veri tipleri, metinler, sayılar ve `--` / `/* */` açıklama satırları için **VS Code Dark+/Light+**, **Atom One**, **GitHub**, **Monokai**, **Dracula** ve **Solarized** paletleri — ayrıca her kategori için Ayarlar'dan tek tek özel renk seçimi.
+- **7 SQL Dili İçin Canlı Hata Ayıklayıcı & Tek Tıkla Düzeltme:** Yazım hataları (`SLECT`, `FORM`, `WEHRE`), kapatılmamış tırnak/parantez, gereksiz virgül, `= NULL`, `WHERE`'siz `UPDATE`/`DELETE` uyarısı, motor uyumsuzlukları (`LIMIT` ↔ `TOP`, `` `...` `` ↔ `"..."`/`[...]`, `ILIKE` ↔ `LIKE`, `::tip` ↔ `CAST()`, `IFNULL`/`COALESCE`/`ISNULL`, `NOW()`/`GETDATE()`, `AUTO_INCREMENT`/`SERIAL`/`IDENTITY`, SQLite `TRUNCATE`, ClickHouse `ENGINE`) ve sunucudan dönen tablo/sütun hatalarını tespit edip tek tıkla düzeltir.
+- **Bağlama Duyarlı Otomatik Tamamlama (`Ctrl+Space`):** Canlı tablo ve `takma_ad.sütun` önerileri, motor fonksiyonları, veri tipleri, kod şablonları, SQL biçimlendirici (`Ctrl+Shift+F`) ve sağda etkileşimli **Şema & Söz Dizimi Rehberi**.
+- **Kalıcı SQL Taslakları:** Editörde yazdığınız sorgular bağlantı+veritabanı bazında otomatik olarak `fili_data` içinde saklanır; sekme değişiminde veya uygulama yeniden başlatıldığında kaybolmaz.
+- **Zengin Sağ Tık Bağlam Menüsü:** Çalıştır / Seçiliyi Çalıştır, `EXPLAIN` sorgu planı, Geri Al / Yinele, Kes / Kopyala / Yapıştır, Satır Yorumunu Aç/Kapat (`Ctrl+/`), Büyük/Küçük Harf, Satır Çoğalt, CRUD/JOIN/CTE şablonları, Tüm Hataları Düzelt, `.sql` dışa aktarma, sonuç hücrelerini JSON/CSV/WHERE koşulu olarak kopyalama.
+
+### 🎨 Yumuşak Modern Arayüz, Liquid Glass & Tam Özelleştirme
+- **14 Modern Tema:** Akışkan buzlu cam yüzeyli **Liquid Glass (Koyu & Açık)** temaları ile birlikte `Filli Gece`, `Filli Açık`, `Dracula`, `GitHub Açık/Koyu`, `Nord`, `Catppuccin Mocha`, `Tokyo Night`, `Zümrüt Siber`, `Gün Batımı (Rose Pine)`, `Monokai Pro` ve `Derin Okyanus`.
+- **Gömülü ve Özel Yazı Tipleri:** Türkçe karakter destekli gömülü **Inter**, **Nunito**, **JetBrains Mono**, **Fira Code** yazı tipleri; sistem fontları (`Segoe UI`, `Consolas`, `Cascadia Code`, `Arial`, `Verdana`, `Georgia`...) ve sisteminizde kurulu herhangi bir özel font adı desteği.
+- **Detaylı Arayüz Ayarları:** 8 özel vurgu rengi, köşe yumuşaklığı, yazı boyutu, tablo yoğunluğu, sol/sağ kenar çubuğu, zebra satırlar ve hücre kenarlıkları.
+
+### 🌍 Çoklu Dil Desteği (Türkçe & English)
+- Arayüzde ve **Windows/Linux Kurulum Sihirbazı'nda** bayraklı tek tıkla dil seçimi (`🇹🇷 Türkçe` / `🇬🇧 English`).
+- Kurulum sihirbazında seçtiğiniz dil doğrudan `fili_data` yapılandırmasına yazılır ve Filli ilk açılışta seçtiğiniz dilde başlar.
+
+### 🚀 Tek Tıkla Yerel & Uzak (SSH) SQL Kurulum Merkezi
+- Yerel bilgisayara veya SSH üzerinden uzak Linux sunucularına (OS/dağıtım ve paket yöneticisi `apt`, `dnf`, `yum`, `pacman`, `zypper`, `apk` otomatik tespiti ile) tüm desteklenen SQL motorlarını tek tıkla kurar ve profil olarak kaydeder.
+
+### 🔔 Otomatik Sürüm & Bağımlılık Doğrulaması
+- Açılışta çalışma zamanı bağımlılıklarını ve GitHub sürümünü kontrol eder; eksik veya yeni sürüm varsa **Ayarlar** sekmesinde sarı yanıp sönen bildirimle uyarır.
+
+---
+
+## 🗄️ Desteklenen SQL Motorları
+
+| SQL Motoru | Sürücü / Protokol | Varsayılan Port | SSL / TLS Doğrulama | Bulut / Yerel Uyumluluk |
+| :--- | :--- | :---: | :---: | :--- |
+| **PostgreSQL** | `tokio-postgres` + `native-tls` | `5432` | ✅ Varsayılan açık | Yerel, Supabase, Neon, RDS, Render |
+| **MySQL** | `mysql_async` + `native-tls` | `3306` | ✅ Varsayılan açık | MySQL 5.7 / 8.0 / 8.4, PlanetScale |
+| **MariaDB** | `mysql_async` + `native-tls` | `3306` | ✅ Varsayılan açık | MariaDB 10.x / 11.x |
+| **SQLite** | `rusqlite` (gömülü C motoru) | — | Dosya tabanlı | `.db`, `.sqlite`, `:memory:` |
+| **Microsoft SQL Server** | `tiberius` (TDS 8.0 + TLS) | `1433` | ✅ Varsayılan açık | SQL Server 2016–2025, Azure SQL |
+| **ClickHouse** | HTTP/HTTPS SQL (`reqwest`) | `8123` | ✅ Varsayılan açık | ClickHouse Cloud & Self-Hosted |
+| **CockroachDB** | PostgreSQL kablo protokolü | `26257` | ✅ Varsayılan açık | CockroachDB Cloud & Yerel |
+
+---
+
+## 🔒 Güvenlik Mimarisi
+
+Filli, hassas veritabanı bilgilerinizi korumak için çok katmanlı yerel güvenlik uygular:
+
+- **Yerel API Kimlik Doğrulaması & CSRF Koruması:** Her başlatmada kriptografik 256-bit oturum anahtarı (`X-Filli-Token` + `HttpOnly; SameSite=Strict` çerez) üretilir; `Host`, `Origin` ve `Sec-Fetch-Site` başlıkları sıkı biçimde doğrulanır.
+- **DPAPI Şifreli Parola Depolama & Sıkı İzinler:** Windows'ta kayıtlı bağlantı parolaları **Windows DPAPI** (`CryptProtectData`) ile kullanıcıya özel şifrelenir; Linux/Unix'te `fili_data` klasörü `0700`, yapılandırma ve günlük dosyaları `0600` izinle korunur.
+- **Varsayılan TLS Sertifika Doğrulaması:** Tüm ağ sürücülerinde sertifika doğrulaması varsayılan olarak açıktır (self-signed sunucular için bağlantı profili bazında isteğe bağlı `allow_invalid_certs` seçeneği bulunur).
+- **Zorunlu SHA-256 Güncelleme Doğrulaması:** Otomatik güncelleyici, GitHub Release üzerindeki `SHA256SUMS.txt` dosyasını doğrulamadan hiçbir paketi uygulamaz.
+- **Sıfır Harici Telemetri & Sıfır API Anahtarı:** SQL hata ayıklayıcı ve yazma yardımcısı tamamen cihazınızda yerel olarak çalışır; sorgularınız hiçbir üçüncü taraf sunucuya gönderilmez.
+
+---
+
+## 📦 İndirme ve Kurulum
+
+En son hazır sürümleri **[GitHub Releases](https://github.com/hikmetyurtseven/filli/releases/latest)** sayfasından veya depo içindeki `windows-release/` ve `linux-release/` klasörlerinden indirebilirsiniz.
+
+### 🪟 Windows (`windows-release/`)
+1. **Kurulumlu Sürüm (Önerilen — Çift Dilli Sihirbaz):**
+   - [`windows-release/Filli-Setup-1.0.6-x86_64.exe`](windows-release/Filli-Setup-1.0.6-x86_64.exe) dosyasını çalıştırın.
+   - Sağ üstten **🇹🇷 TR** veya **🇬🇧 EN** seçin; kurulum sihirbazı bağımlılıkları (VC++ Runtime, Edge WebView2, OpenSSH) doğrular, `fili_data` klasörünü ve kısayolları oluşturup Filli'yi seçtiğiniz dilde başlatır.
 2. **Kurulumsuz (Portable) Sürüm:**
-   - [`windows-release/filli-windows-portable-v1.0.5-x86_64.zip`](windows-release/filli-windows-portable-v1.0.5-x86_64.zip) arşivini çıkarın (veya `windows-release/portable/` klasörünü kullanın).
-   - İlk kullanımda bağımlılıkları otomatik yüklemek için **`bagimliliklari_yukle.cmd`** dosyasına çift tıklayın (otomatik Yönetici izni ister ve tüm bağımlılıkları kurar), ardından `filli.exe`'yi çalıştırın.
+   - [`windows-release/filli-windows-portable-v1.0.6-x86_64.zip`](windows-release/filli-windows-portable-v1.0.6-x86_64.zip) arşivini çıkarın.
+   - İlk kullanımda bağımlılıkları yüklemek için `bagimliliklari_yukle.cmd` dosyasını çalıştırın, ardından `filli.exe`'yi açın.
 
-### Linux (`linux-release/`)
-1. **Kurulumlu Sürüm (Debian / Ubuntu `.deb`):**
+### 🐧 Linux (`linux-release/`)
+1. **Debian / Ubuntu (`.deb`):**
    ```bash
-   sudo apt install ./linux-release/filli_1.0.5_amd64.deb
+   sudo apt install ./linux-release/filli_1.0.6_amd64.deb
    ```
-2. **Kurulumlu Sürüm (Tüm Linux Dağıtımları İçin Otomatik Kurucu):**
+2. **Evrensel Linux Kurucusu (Tüm Dağıtımlar — TR / EN):**
    ```bash
-   chmod +x linux-release/Filli-Installer-1.0.5-x86_64.sh
-   sudo ./linux-release/Filli-Installer-1.0.5-x86_64.sh
+   chmod +x linux-release/Filli-Installer-1.0.6-x86_64.sh
+   sudo ./linux-release/Filli-Installer-1.0.6-x86_64.sh --lang tr   # veya --lang en
    ```
-3. **Kurulumsuz (Portable) Sürüm:**
+3. **Kurulumsuz (Portable):**
    ```bash
-   tar -xzf linux-release/filli-linux-portable-v1.0.5-x86_64.tar.gz
+   tar -xzf linux-release/filli-linux-portable-v1.0.6-x86_64.tar.gz
    ./bagimliliklari_yukle.sh
    ./filli
    ```
 
+> **Veri Klasörü (`fili_data`):** Hem kurulumlu hem kurulumsuz sürümde tüm bağlantılar, ayarlar, SQL taslakları, yerel SQLite dosyaları ve günlükler `fili_data/` klasöründe tutulur.
+
 ---
 
-## Kaynaktan Derleme
+## ⌨️ Klavye Kısayolları
 
-- **Windows:** `.\build.ps1`
-- **Linux / macOS:** `chmod +x build.sh && ./build.sh`
+| Kısayol | İşlev |
+| :--- | :--- |
+| `Ctrl + 1..6` | Paneller arasında hızlı geçiş |
+| `Ctrl + Enter` | SQL editöründe sorguyu veya seçili metni çalıştır |
+| `Ctrl + Space` | SQL bağlama duyarlı otomatik tamamlama |
+| `Ctrl + Shift + F` | SQL kodunu biçimlendir |
+| `Ctrl + /` | SQL editöründe satır yorumunu aç/kapat (diğer sayfalarda kısayol penceresi) |
+| `Ctrl + Shift + D` | SQL editöründe aktif satırı çoğalt |
+| `Ctrl + N` | Yeni öğe (Bağlantı / Veritabanı / Tablo / Satır) |
+| `Ctrl + S` | Tablo düzenlemelerini kaydet (Commit) |
+| `Ctrl + F` | Tablo içi hızlı arama |
+| `F5` | Aktif listeyi veya veriyi yenile |
 
-## Teşekkürler ve Lisans
+---
 
-Arayüz tasarımı [`MarkShawn2020/gemiui`](https://github.com/MarkShawn2020/gemiui) projesinden uyarlanmıştır. Bu proje [MIT Lisansı](LICENSE) altında lisanslanmıştır.
+## 🛠️ Kaynaktan Derleme
+
+**Gereksinimler:** Rust (stable), Node.js 20+, Linux için `build-essential pkg-config libssl-dev`.
+
+```bash
+# 1. Arayüzü derle
+cd ui && npm install && npm run build && cd ..
+
+# 2. Rust arka ucunu (gömülü UI ile) derle
+cargo build --release --bin filli
+
+# (Opsiyonel) Windows Kurulum Sihirbazı:
+cargo build --release --bin filli_setup --features windows-installer
+```
+
+Veya hazır derleme betiklerini kullanın: Windows için `.\build.ps1`, Linux/macOS için `./build.sh`.
+
+---
+
+## 📄 Lisans ve Teşekkürler
+
+Arayüz tasarım temeli [`MarkShawn2020/gemiui`](https://github.com/MarkShawn2020/gemiui) projesinden uyarlanmıştır. Bu proje **[MIT Lisansı](LICENSE)** ile lisanslanmıştır.

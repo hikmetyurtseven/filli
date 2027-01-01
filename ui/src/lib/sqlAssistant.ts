@@ -1,5 +1,7 @@
 import type { ColumnInfo, SqlEngine, TableInfo } from '@/types'
 
+export type AssistantLang = 'tr' | 'en'
+
 export type TokenType =
   | 'word'
   | 'string'
@@ -93,95 +95,95 @@ const ENGINE_KEYWORDS: Record<SqlEngine, string[]> = {
   clickhouse: ['ENGINE = MergeTree()', 'ORDER BY', 'PARTITION BY', 'PRIMARY KEY', 'SETTINGS', 'FINAL', 'PREWHERE', 'ARRAY JOIN', 'GLOBAL IN', 'SAMPLE', 'FORMAT JSON', 'ALTER TABLE', 'OPTIMIZE TABLE', 'MATERIALIZED VIEW'],
 }
 
-const ENGINE_FUNCTIONS: Record<SqlEngine, { name: string; sig: string; desc: string }[]> = {
+const ENGINE_FUNCTIONS: Record<SqlEngine, { name: string; sig: string; desc: string; descEn: string }[]> = {
   postgres: [
-    { name: 'COUNT', sig: 'COUNT(*)', desc: 'Satır sayısını döndürür' },
-    { name: 'SUM', sig: 'SUM(col)', desc: 'Toplam değer' },
-    { name: 'AVG', sig: 'AVG(col)', desc: 'Ortalama değer' },
-    { name: 'MIN', sig: 'MIN(col)', desc: 'En küçük değer' },
-    { name: 'MAX', sig: 'MAX(col)', desc: 'En büyük değer' },
-    { name: 'COALESCE', sig: 'COALESCE(a, b)', desc: 'İlk NULL olmayan değeri döndürür' },
-    { name: 'NOW', sig: 'NOW()', desc: 'Geçerli tarih ve saat (TIMESTAMPTZ)' },
-    { name: 'DATE_TRUNC', sig: "DATE_TRUNC('day', col)", desc: 'Tarihi belirli hassasiyete yuvarlar' },
-    { name: 'STRING_AGG', sig: "STRING_AGG(col, ', ')", desc: 'Grup satırlarını metin olarak birleştirir' },
-    { name: 'JSONB_BUILD_OBJECT', sig: "JSONB_BUILD_OBJECT('k', v)", desc: 'JSONB nesnesi oluşturur' },
-    { name: 'LOWER', sig: 'LOWER(col)', desc: 'Küçük harfe çevirir' },
-    { name: 'UPPER', sig: 'UPPER(col)', desc: 'Büyük harfe çevirir' },
-    { name: 'TRIM', sig: 'TRIM(col)', desc: 'Baş ve sondaki boşlukları siler' },
-    { name: 'CAST', sig: 'CAST(expr AS type)', desc: 'Veri tipi dönüşümü' },
-    { name: 'ROW_NUMBER', sig: 'ROW_NUMBER() OVER (ORDER BY col)', desc: 'Pencere sıra numarası' },
+    { name: 'COUNT', sig: 'COUNT(*)', desc: 'Satır sayısını döndürür', descEn: 'Returns row count' },
+    { name: 'SUM', sig: 'SUM(col)', desc: 'Toplam değer', descEn: 'Sum of values' },
+    { name: 'AVG', sig: 'AVG(col)', desc: 'Ortalama değer', descEn: 'Average value' },
+    { name: 'MIN', sig: 'MIN(col)', desc: 'En küçük değer', descEn: 'Minimum value' },
+    { name: 'MAX', sig: 'MAX(col)', desc: 'En büyük değer', descEn: 'Maximum value' },
+    { name: 'COALESCE', sig: 'COALESCE(a, b)', desc: 'İlk NULL olmayan değeri döndürür', descEn: 'Returns the first non-NULL value' },
+    { name: 'NOW', sig: 'NOW()', desc: 'Geçerli tarih ve saat (TIMESTAMPTZ)', descEn: 'Current date and time (TIMESTAMPTZ)' },
+    { name: 'DATE_TRUNC', sig: "DATE_TRUNC('day', col)", desc: 'Tarihi belirli hassasiyete yuvarlar', descEn: 'Truncates a date to the specified precision' },
+    { name: 'STRING_AGG', sig: "STRING_AGG(col, ', ')", desc: 'Grup satırlarını metin olarak birleştirir', descEn: 'Concatenates grouped values into text' },
+    { name: 'JSONB_BUILD_OBJECT', sig: "JSONB_BUILD_OBJECT('k', v)", desc: 'JSONB nesnesi oluşturur', descEn: 'Builds a JSONB object' },
+    { name: 'LOWER', sig: 'LOWER(col)', desc: 'Küçük harfe çevirir', descEn: 'Converts to lowercase' },
+    { name: 'UPPER', sig: 'UPPER(col)', desc: 'Büyük harfe çevirir', descEn: 'Converts to uppercase' },
+    { name: 'TRIM', sig: 'TRIM(col)', desc: 'Baş ve sondaki boşlukları siler', descEn: 'Removes leading and trailing whitespace' },
+    { name: 'CAST', sig: 'CAST(expr AS type)', desc: 'Veri tipi dönüşümü', descEn: 'Data type conversion' },
+    { name: 'ROW_NUMBER', sig: 'ROW_NUMBER() OVER (ORDER BY col)', desc: 'Pencere sıra numarası', descEn: 'Window row number' },
   ],
   cockroachdb: [
-    { name: 'COUNT', sig: 'COUNT(*)', desc: 'Satır sayısını döndürür' },
-    { name: 'SUM', sig: 'SUM(col)', desc: 'Toplam değer' },
-    { name: 'AVG', sig: 'AVG(col)', desc: 'Ortalama değer' },
-    { name: 'COALESCE', sig: 'COALESCE(a, b)', desc: 'İlk NULL olmayan değer' },
-    { name: 'NOW', sig: 'NOW()', desc: 'Geçerli zaman damgası' },
-    { name: 'GEN_RANDOM_UUID', sig: 'gen_random_uuid()', desc: 'Rastgele UUID üretir' },
-    { name: 'STRING_AGG', sig: "STRING_AGG(col, ', ')", desc: 'Metin birleştirme' },
-    { name: 'CAST', sig: 'CAST(expr AS type)', desc: 'Tip dönüşümü' },
+    { name: 'COUNT', sig: 'COUNT(*)', desc: 'Satır sayısını döndürür', descEn: 'Returns row count' },
+    { name: 'SUM', sig: 'SUM(col)', desc: 'Toplam değer', descEn: 'Sum of values' },
+    { name: 'AVG', sig: 'AVG(col)', desc: 'Ortalama değer', descEn: 'Average value' },
+    { name: 'COALESCE', sig: 'COALESCE(a, b)', desc: 'İlk NULL olmayan değer', descEn: 'First non-NULL value' },
+    { name: 'NOW', sig: 'NOW()', desc: 'Geçerli zaman damgası', descEn: 'Current timestamp' },
+    { name: 'GEN_RANDOM_UUID', sig: 'gen_random_uuid()', desc: 'Rastgele UUID üretir', descEn: 'Generates a random UUID' },
+    { name: 'STRING_AGG', sig: "STRING_AGG(col, ', ')", desc: 'Metin birleştirme', descEn: 'String concatenation' },
+    { name: 'CAST', sig: 'CAST(expr AS type)', desc: 'Tip dönüşümü', descEn: 'Type conversion' },
   ],
   mysql: [
-    { name: 'COUNT', sig: 'COUNT(*)', desc: 'Satır sayısını döndürür' },
-    { name: 'SUM', sig: 'SUM(col)', desc: 'Toplam değer' },
-    { name: 'AVG', sig: 'AVG(col)', desc: 'Ortalama değer' },
-    { name: 'IFNULL', sig: 'IFNULL(a, b)', desc: 'NULL ise alternatif değer döndürür' },
-    { name: 'COALESCE', sig: 'COALESCE(a, b)', desc: 'İlk NULL olmayan değer' },
-    { name: 'NOW', sig: 'NOW()', desc: 'Geçerli tarih ve saat' },
-    { name: 'CONCAT', sig: 'CONCAT(a, b)', desc: 'Metinleri birleştirir' },
-    { name: 'GROUP_CONCAT', sig: "GROUP_CONCAT(col SEPARATOR ', ')", desc: 'Grup değerlerini birleştirir' },
-    { name: 'DATE_FORMAT', sig: "DATE_FORMAT(col, '%Y-%m-%d')", desc: 'Tarihi biçimlendirir' },
-    { name: 'JSON_EXTRACT', sig: "JSON_EXTRACT(col, '$.key')", desc: 'JSON alanını okur' },
-    { name: 'CAST', sig: 'CAST(expr AS CHAR)', desc: 'Tip dönüşümü' },
+    { name: 'COUNT', sig: 'COUNT(*)', desc: 'Satır sayısını döndürür', descEn: 'Returns row count' },
+    { name: 'SUM', sig: 'SUM(col)', desc: 'Toplam değer', descEn: 'Sum of values' },
+    { name: 'AVG', sig: 'AVG(col)', desc: 'Ortalama değer', descEn: 'Average value' },
+    { name: 'IFNULL', sig: 'IFNULL(a, b)', desc: 'NULL ise alternatif değer döndürür', descEn: 'Returns fallback value if NULL' },
+    { name: 'COALESCE', sig: 'COALESCE(a, b)', desc: 'İlk NULL olmayan değer', descEn: 'First non-NULL value' },
+    { name: 'NOW', sig: 'NOW()', desc: 'Geçerli tarih ve saat', descEn: 'Current date and time' },
+    { name: 'CONCAT', sig: 'CONCAT(a, b)', desc: 'Metinleri birleştirir', descEn: 'Concatenates strings' },
+    { name: 'GROUP_CONCAT', sig: "GROUP_CONCAT(col SEPARATOR ', ')", desc: 'Grup değerlerini birleştirir', descEn: 'Concatenates grouped values' },
+    { name: 'DATE_FORMAT', sig: "DATE_FORMAT(col, '%Y-%m-%d')", desc: 'Tarihi biçimlendirir', descEn: 'Formats a date' },
+    { name: 'JSON_EXTRACT', sig: "JSON_EXTRACT(col, '$.key')", desc: 'JSON alanını okur', descEn: 'Reads a JSON field' },
+    { name: 'CAST', sig: 'CAST(expr AS CHAR)', desc: 'Tip dönüşümü', descEn: 'Type conversion' },
   ],
   mariadb: [
-    { name: 'COUNT', sig: 'COUNT(*)', desc: 'Satır sayısını döndürür' },
-    { name: 'SUM', sig: 'SUM(col)', desc: 'Toplam değer' },
-    { name: 'AVG', sig: 'AVG(col)', desc: 'Ortalama değer' },
-    { name: 'IFNULL', sig: 'IFNULL(a, b)', desc: 'NULL ise alternatif değer' },
-    { name: 'COALESCE', sig: 'COALESCE(a, b)', desc: 'İlk NULL olmayan değer' },
-    { name: 'NOW', sig: 'NOW()', desc: 'Geçerli tarih ve saat' },
-    { name: 'CONCAT', sig: 'CONCAT(a, b)', desc: 'Metinleri birleştirir' },
-    { name: 'GROUP_CONCAT', sig: "GROUP_CONCAT(col SEPARATOR ', ')", desc: 'Grup değerlerini birleştirir' },
-    { name: 'CAST', sig: 'CAST(expr AS CHAR)', desc: 'Tip dönüşümü' },
+    { name: 'COUNT', sig: 'COUNT(*)', desc: 'Satır sayısını döndürür', descEn: 'Returns row count' },
+    { name: 'SUM', sig: 'SUM(col)', desc: 'Toplam değer', descEn: 'Sum of values' },
+    { name: 'AVG', sig: 'AVG(col)', desc: 'Ortalama değer', descEn: 'Average value' },
+    { name: 'IFNULL', sig: 'IFNULL(a, b)', desc: 'NULL ise alternatif değer', descEn: 'Fallback value if NULL' },
+    { name: 'COALESCE', sig: 'COALESCE(a, b)', desc: 'İlk NULL olmayan değer', descEn: 'First non-NULL value' },
+    { name: 'NOW', sig: 'NOW()', desc: 'Geçerli tarih ve saat', descEn: 'Current date and time' },
+    { name: 'CONCAT', sig: 'CONCAT(a, b)', desc: 'Metinleri birleştirir', descEn: 'Concatenates strings' },
+    { name: 'GROUP_CONCAT', sig: "GROUP_CONCAT(col SEPARATOR ', ')", desc: 'Grup değerlerini birleştirir', descEn: 'Concatenates grouped values' },
+    { name: 'CAST', sig: 'CAST(expr AS CHAR)', desc: 'Tip dönüşümü', descEn: 'Type conversion' },
   ],
   sqlite: [
-    { name: 'COUNT', sig: 'COUNT(*)', desc: 'Satır sayısını döndürür' },
-    { name: 'SUM', sig: 'SUM(col)', desc: 'Toplam değer' },
-    { name: 'AVG', sig: 'AVG(col)', desc: 'Ortalama değer' },
-    { name: 'COALESCE', sig: 'COALESCE(a, b)', desc: 'İlk NULL olmayan değer' },
-    { name: 'IFNULL', sig: 'IFNULL(a, b)', desc: 'NULL ise alternatif değer' },
-    { name: 'DATETIME', sig: "datetime('now')", desc: 'Geçerli UTC tarih/saat' },
-    { name: 'STRFTIME', sig: "strftime('%Y-%m-%d', col)", desc: 'Tarih biçimlendirici' },
-    { name: 'GROUP_CONCAT', sig: "GROUP_CONCAT(col, ', ')", desc: 'Grup metin birleştirici' },
-    { name: 'JSON_EXTRACT', sig: "json_extract(col, '$.key')", desc: 'JSON alanı okur' },
-    { name: 'TYPEOF', sig: 'typeof(col)', desc: 'SQLite depolama sınıfını döndürür' },
+    { name: 'COUNT', sig: 'COUNT(*)', desc: 'Satır sayısını döndürür', descEn: 'Returns row count' },
+    { name: 'SUM', sig: 'SUM(col)', desc: 'Toplam değer', descEn: 'Sum of values' },
+    { name: 'AVG', sig: 'AVG(col)', desc: 'Ortalama değer', descEn: 'Average value' },
+    { name: 'COALESCE', sig: 'COALESCE(a, b)', desc: 'İlk NULL olmayan değer', descEn: 'First non-NULL value' },
+    { name: 'IFNULL', sig: 'IFNULL(a, b)', desc: 'NULL ise alternatif değer', descEn: 'Fallback value if NULL' },
+    { name: 'DATETIME', sig: "datetime('now')", desc: 'Geçerli UTC tarih/saat', descEn: 'Current UTC date/time' },
+    { name: 'STRFTIME', sig: "strftime('%Y-%m-%d', col)", desc: 'Tarih biçimlendirici', descEn: 'Date formatter' },
+    { name: 'GROUP_CONCAT', sig: "GROUP_CONCAT(col, ', ')", desc: 'Grup metin birleştirici', descEn: 'Grouped string concatenation' },
+    { name: 'JSON_EXTRACT', sig: "json_extract(col, '$.key')", desc: 'JSON alanı okur', descEn: 'Reads a JSON field' },
+    { name: 'TYPEOF', sig: 'typeof(col)', desc: 'SQLite depolama sınıfını döndürür', descEn: 'Returns SQLite storage class' },
   ],
   mssql: [
-    { name: 'COUNT', sig: 'COUNT(*)', desc: 'Satır sayısını döndürür' },
-    { name: 'SUM', sig: 'SUM(col)', desc: 'Toplam değer' },
-    { name: 'AVG', sig: 'AVG(col)', desc: 'Ortalama değer' },
-    { name: 'ISNULL', sig: 'ISNULL(a, b)', desc: 'NULL ise alternatif değer (T-SQL)' },
-    { name: 'COALESCE', sig: 'COALESCE(a, b)', desc: 'İlk NULL olmayan değer' },
-    { name: 'GETDATE', sig: 'GETDATE()', desc: 'Geçerli sunucu tarih/saati' },
-    { name: 'SYSDATETIME', sig: 'SYSDATETIME()', desc: 'Yüksek hassasiyetli tarih/saat' },
-    { name: 'DATEADD', sig: 'DATEADD(day, -7, GETDATE())', desc: 'Tarihe süre ekler' },
-    { name: 'DATEDIFF', sig: 'DATEDIFF(day, start_col, end_col)', desc: 'İki tarih arası fark' },
-    { name: 'STRING_AGG', sig: "STRING_AGG(col, ', ')", desc: 'Grup değerlerini birleştirir' },
-    { name: 'NEWID', sig: 'NEWID()', desc: 'Benzersiz UNIQUEIDENTIFIER üretir' },
-    { name: 'CONVERT', sig: 'CONVERT(NVARCHAR(50), col)', desc: 'T-SQL tip dönüştürme' },
+    { name: 'COUNT', sig: 'COUNT(*)', desc: 'Satır sayısını döndürür', descEn: 'Returns row count' },
+    { name: 'SUM', sig: 'SUM(col)', desc: 'Toplam değer', descEn: 'Sum of values' },
+    { name: 'AVG', sig: 'AVG(col)', desc: 'Ortalama değer', descEn: 'Average value' },
+    { name: 'ISNULL', sig: 'ISNULL(a, b)', desc: 'NULL ise alternatif değer (T-SQL)', descEn: 'Fallback value if NULL (T-SQL)' },
+    { name: 'COALESCE', sig: 'COALESCE(a, b)', desc: 'İlk NULL olmayan değer', descEn: 'First non-NULL value' },
+    { name: 'GETDATE', sig: 'GETDATE()', desc: 'Geçerli sunucu tarih/saati', descEn: 'Current server date/time' },
+    { name: 'SYSDATETIME', sig: 'SYSDATETIME()', desc: 'Yüksek hassasiyetli tarih/saat', descEn: 'High-precision date/time' },
+    { name: 'DATEADD', sig: 'DATEADD(day, -7, GETDATE())', desc: 'Tarihe süre ekler', descEn: 'Adds an interval to a date' },
+    { name: 'DATEDIFF', sig: 'DATEDIFF(day, start_col, end_col)', desc: 'İki tarih arası fark', descEn: 'Difference between two dates' },
+    { name: 'STRING_AGG', sig: "STRING_AGG(col, ', ')", desc: 'Grup değerlerini birleştirir', descEn: 'Concatenates grouped values' },
+    { name: 'NEWID', sig: 'NEWID()', desc: 'Benzersiz UNIQUEIDENTIFIER üretir', descEn: 'Generates a unique UNIQUEIDENTIFIER' },
+    { name: 'CONVERT', sig: 'CONVERT(NVARCHAR(50), col)', desc: 'T-SQL tip dönüştürme', descEn: 'T-SQL type conversion' },
   ],
   clickhouse: [
-    { name: 'count', sig: 'count()', desc: 'Satır sayısını döndürür' },
-    { name: 'sum', sig: 'sum(col)', desc: 'Toplam değer' },
-    { name: 'avg', sig: 'avg(col)', desc: 'Ortalama değer' },
-    { name: 'uniqExact', sig: 'uniqExact(col)', desc: 'Kesin benzersiz sayı' },
-    { name: 'ifNull', sig: 'ifNull(a, b)', desc: 'NULL ise alternatif değer' },
-    { name: 'coalesce', sig: 'coalesce(a, b)', desc: 'İlk NULL olmayan değer' },
-    { name: 'now', sig: 'now()', desc: 'Geçerli zaman damgası' },
-    { name: 'toStartOfDay', sig: 'toStartOfDay(col)', desc: 'Günün başlangıcına yuvarlar' },
-    { name: 'groupArray', sig: 'groupArray(col)', desc: 'Grup değerlerini diziye toplar' },
-    { name: 'formatReadableSize', sig: 'formatReadableSize(bytes)', desc: 'Okunabilir boyut biçimi' },
+    { name: 'count', sig: 'count()', desc: 'Satır sayısını döndürür', descEn: 'Returns row count' },
+    { name: 'sum', sig: 'sum(col)', desc: 'Toplam değer', descEn: 'Sum of values' },
+    { name: 'avg', sig: 'avg(col)', desc: 'Ortalama değer', descEn: 'Average value' },
+    { name: 'uniqExact', sig: 'uniqExact(col)', desc: 'Kesin benzersiz sayı', descEn: 'Exact unique count' },
+    { name: 'ifNull', sig: 'ifNull(a, b)', desc: 'NULL ise alternatif değer', descEn: 'Fallback value if NULL' },
+    { name: 'coalesce', sig: 'coalesce(a, b)', desc: 'İlk NULL olmayan değer', descEn: 'First non-NULL value' },
+    { name: 'now', sig: 'now()', desc: 'Geçerli zaman damgası', descEn: 'Current timestamp' },
+    { name: 'toStartOfDay', sig: 'toStartOfDay(col)', desc: 'Günün başlangıcına yuvarlar', descEn: 'Rounds down to the start of the day' },
+    { name: 'groupArray', sig: 'groupArray(col)', desc: 'Grup değerlerini diziye toplar', descEn: 'Collects grouped values into an array' },
+    { name: 'formatReadableSize', sig: 'formatReadableSize(bytes)', desc: 'Okunabilir boyut biçimi', descEn: 'Human-readable size format' },
   ],
 }
 
@@ -295,82 +297,83 @@ const KEYWORD_TYPOS: Record<string, string> = {
   RETUNING: 'RETURNING',
 }
 
-export function getDialectReference(engine: SqlEngine): DialectReference {
+export function getDialectReference(engine: SqlEngine, lang: AssistantLang = 'tr'): DialectReference {
+  const L = (tr: string, en: string) => (lang === 'en' ? en : tr)
   switch (engine) {
     case 'mysql':
     case 'mariadb':
       return {
         engine,
         label: engine === 'mysql' ? 'MySQL' : 'MariaDB',
-        identQuote: '`tablo_adi`',
+        identQuote: L('`tablo_adi`', '`table_name`'),
         pagination: 'LIMIT 100 OFFSET 0',
         autoIncrement: 'INT AUTO_INCREMENT PRIMARY KEY',
         currentTime: 'NOW()',
         nullCoalesce: 'IFNULL(a, b) / COALESCE(a, b)',
         stringConcat: "CONCAT(a, ' ', b)",
-        caseInsensitiveLike: 'LIKE (varsayılan utf8mb4_ci duyarsız)',
+        caseInsensitiveLike: L('LIKE (varsayılan utf8mb4_ci duyarsız)', 'LIKE (case-insensitive by default with utf8mb4_ci)'),
         tips: [
-          'Tanımlayıcılar için ters tırnak (`...`) kullanılır.',
-          'PostgreSQL `ILIKE` ve `::tip` yerine `LIKE` ve `CAST(x AS CHAR)` kullanın.',
-          'Metin birleştirme için `||` yerine `CONCAT()` kullanın.',
+          L('Tanımlayıcılar için ters tırnak (`...`) kullanılır.', 'Use backticks (`...`) for identifiers.'),
+          L('PostgreSQL `ILIKE` ve `::tip` yerine `LIKE` ve `CAST(x AS CHAR)` kullanın.', 'Use `LIKE` and `CAST(x AS CHAR)` instead of PostgreSQL `ILIKE` and `::type`.'),
+          L('Metin birleştirme için `||` yerine `CONCAT()` kullanın.', 'Use `CONCAT()` instead of `||` for string concatenation.'),
         ],
       }
     case 'sqlite':
       return {
         engine,
         label: 'SQLite',
-        identQuote: '"tablo_adi"',
+        identQuote: L('"tablo_adi"', '"table_name"'),
         pagination: 'LIMIT 100 OFFSET 0',
         autoIncrement: 'INTEGER PRIMARY KEY AUTOINCREMENT',
         currentTime: 'CURRENT_TIMESTAMP',
         nullCoalesce: 'COALESCE(a, b) / IFNULL(a, b)',
         stringConcat: "a || ' ' || b",
-        caseInsensitiveLike: 'LIKE (ASCII duyarsız)',
+        caseInsensitiveLike: L('LIKE (ASCII duyarsız)', 'LIKE (ASCII case-insensitive)'),
         tips: [
-          'SQLite `TRUNCATE TABLE` desteklemez; yerine `DELETE FROM tablo;` kullanılır.',
-          '`NOW()` yerine `CURRENT_TIMESTAMP` veya `datetime(\'now\')` kullanın.',
-          'Otomatik artan anahtar için `INTEGER PRIMARY KEY AUTOINCREMENT` gerekir.',
+          L('SQLite `TRUNCATE TABLE` desteklemez; yerine `DELETE FROM tablo;` kullanılır.', 'SQLite does not support `TRUNCATE TABLE`; use `DELETE FROM table;` instead.'),
+          L('`NOW()` yerine `CURRENT_TIMESTAMP` veya `datetime(\'now\')` kullanın.', 'Use `CURRENT_TIMESTAMP` or `datetime(\'now\')` instead of `NOW()`.'),
+          L('Otomatik artan anahtar için `INTEGER PRIMARY KEY AUTOINCREMENT` gerekir.', 'Use `INTEGER PRIMARY KEY AUTOINCREMENT` for auto-incrementing keys.'),
         ],
       }
     case 'mssql':
       return {
         engine,
         label: 'Microsoft SQL Server (T-SQL)',
-        identQuote: '[tablo_adi]',
+        identQuote: L('[tablo_adi]', '[table_name]'),
         pagination: 'SELECT TOP 100 ... / OFFSET 0 ROWS FETCH NEXT 100 ROWS ONLY',
         autoIncrement: 'INT IDENTITY(1,1) PRIMARY KEY',
         currentTime: 'GETDATE() / SYSDATETIME()',
         nullCoalesce: 'ISNULL(a, b) / COALESCE(a, b)',
         stringConcat: "CONCAT(a, ' ', b) / a + ' ' + b",
-        caseInsensitiveLike: 'LIKE (varsayılan CI collation)',
+        caseInsensitiveLike: L('LIKE (varsayılan CI collation)', 'LIKE (default CI collation)'),
         tips: [
-          'T-SQL `LIMIT` yerine `SELECT TOP N` veya `ORDER BY ... OFFSET 0 ROWS FETCH NEXT N ROWS ONLY` kullanır.',
-          'Tanımlayıcılar `[sütun]` köşeli parantez ile çevrelenir.',
-          'Unicode metinlerde `NVARCHAR` ve `N\'metin\'` öneki önerilir.',
+          L('T-SQL `LIMIT` yerine `SELECT TOP N` veya `ORDER BY ... OFFSET 0 ROWS FETCH NEXT N ROWS ONLY` kullanır.', 'T-SQL uses `SELECT TOP N` or `ORDER BY ... OFFSET 0 ROWS FETCH NEXT N ROWS ONLY` instead of `LIMIT`.'),
+          L('Tanımlayıcılar `[sütun]` köşeli parantez ile çevrelenir.', 'Wrap identifiers in square brackets like `[column]`.'),
+          L('Unicode metinlerde `NVARCHAR` ve `N\'metin\'` öneki önerilir.', 'Prefer `NVARCHAR` and the `N\'text\'` prefix for Unicode strings.'),
         ],
       }
     case 'clickhouse':
       return {
         engine,
         label: 'ClickHouse',
-        identQuote: '`tablo_adi` / "tablo_adi"',
+        identQuote: L('`tablo_adi` / "tablo_adi"', '`table_name` / "table_name"'),
         pagination: 'LIMIT 100 OFFSET 0',
-        autoIncrement: 'Yok (UInt64 / UUID kullanın)',
+        autoIncrement: L('Yok (UInt64 / UUID kullanın)', 'None (use UInt64 / UUID)'),
         currentTime: 'now()',
         nullCoalesce: 'ifNull(a, b) / coalesce(a, b)',
         stringConcat: "concat(a, ' ', b)",
         caseInsensitiveLike: 'ILIKE',
         tips: [
-          '`CREATE TABLE` ifadesi mutlaka `ENGINE = MergeTree() ORDER BY ...` içermelidir.',
-          'Satır güncelleme/silme işlemleri `ALTER TABLE t UPDATE/DELETE ... WHERE ...` ile yapılır.',
-          'Fonksiyon adları büyük/küçük harfe duyarlı olabilir (`ifNull`, `groupArray`, `now`).',
+          L('`CREATE TABLE` ifadesi mutlaka `ENGINE = MergeTree() ORDER BY ...` içermelidir.', '`CREATE TABLE` must include `ENGINE = MergeTree() ORDER BY ...`.'),
+          L('Satır güncelleme/silme işlemleri `ALTER TABLE t UPDATE/DELETE ... WHERE ...` ile yapılır.', 'Row updates and deletes use `ALTER TABLE t UPDATE/DELETE ... WHERE ...`.'),
+          L('Fonksiyon adları büyük/küçük harfe duyarlı olabilir (`ifNull`, `groupArray`, `now`).', 'Function names can be case-sensitive (`ifNull`, `groupArray`, `now`).'),
         ],
       }
     case 'cockroachdb':
       return {
         engine,
         label: 'CockroachDB',
-        identQuote: '"tablo_adi"',
+        identQuote: L('"tablo_adi"', '"table_name"'),
         pagination: 'LIMIT 100 OFFSET 0',
         autoIncrement: 'UUID DEFAULT gen_random_uuid() / unique_rowid()',
         currentTime: 'NOW()',
@@ -378,15 +381,15 @@ export function getDialectReference(engine: SqlEngine): DialectReference {
         stringConcat: "a || ' ' || b",
         caseInsensitiveLike: 'ILIKE',
         tips: [
-          'PostgreSQL uyumlu sözdizimi kullanır; ek olarak `UPSERT INTO` destekler.',
-          'Dağıtık ölçekleme için `SERIAL` yerine `UUID DEFAULT gen_random_uuid()` önerilir.',
+          L('PostgreSQL uyumlu sözdizimi kullanır; ek olarak `UPSERT INTO` destekler.', 'Uses PostgreSQL-compatible syntax and also supports `UPSERT INTO`.'),
+          L('Dağıtık ölçekleme için `SERIAL` yerine `UUID DEFAULT gen_random_uuid()` önerilir.', 'Prefer `UUID DEFAULT gen_random_uuid()` over `SERIAL` for distributed scaling.'),
         ],
       }
     default:
       return {
         engine: 'postgres',
         label: 'PostgreSQL',
-        identQuote: '"tablo_adi"',
+        identQuote: L('"tablo_adi"', '"table_name"'),
         pagination: 'LIMIT 100 OFFSET 0',
         autoIncrement: 'GENERATED ALWAYS AS IDENTITY / SERIAL',
         currentTime: 'NOW() / CURRENT_TIMESTAMP',
@@ -394,9 +397,9 @@ export function getDialectReference(engine: SqlEngine): DialectReference {
         stringConcat: "a || ' ' || b",
         caseInsensitiveLike: 'ILIKE',
         tips: [
-          'Tanımlayıcılar için çift tırnak (`"..."`), metinler için tek tırnak (`\'...\'`) kullanılır.',
-          '`IFNULL` yerine `COALESCE`, `AUTO_INCREMENT` yerine `SERIAL` veya `IDENTITY` kullanın.',
-          '`RETURNING *` ile INSERT/UPDATE/DELETE sonrası etkilenen satırları hemen görebilirsiniz.',
+          L('Tanımlayıcılar için çift tırnak (`"..."`), metinler için tek tırnak (`\'...\'`) kullanılır.', 'Use double quotes (`"..."`) for identifiers and single quotes (`\'...\'`) for strings.'),
+          L('`IFNULL` yerine `COALESCE`, `AUTO_INCREMENT` yerine `SERIAL` veya `IDENTITY` kullanın.', 'Use `COALESCE` instead of `IFNULL`, and `SERIAL` or `IDENTITY` instead of `AUTO_INCREMENT`.'),
+          L('`RETURNING *` ile INSERT/UPDATE/DELETE sonrası etkilenen satırları hemen görebilirsiniz.', 'Use `RETURNING *` to inspect affected rows after INSERT/UPDATE/DELETE.'),
         ],
       }
   }
@@ -435,7 +438,9 @@ export function buildTableSnippet(
   table: TableInfo,
   columns: ColumnInfo[],
   kind: 'select' | 'insert' | 'update' | 'delete',
+  lang: AssistantLang = 'tr',
 ): string {
+  const L = (tr: string, en: string) => (lang === 'en' ? en : tr)
   const tbl = qualifyTableForEngine(engine, table)
   const colNames = columns.length > 0 ? columns.map((c) => quoteIdentForEngine(engine, c.name)) : ['*']
   const pkCol = columns.find((c) => c.is_primary_key)?.name || columns[0]?.name || 'id'
@@ -452,27 +457,27 @@ export function buildTableSnippet(
   if (kind === 'insert') {
     const editable = columns.filter((c) => !(c.is_primary_key && (c.default_value?.toLowerCase().includes('nextval') || c.default_value?.toLowerCase().includes('identity'))))
     const targetCols = editable.length > 0 ? editable : columns
-    const colsStr = targetCols.length > 0 ? targetCols.map((c) => quoteIdentForEngine(engine, c.name)).join(', ') : 'sutun1, sutun2'
+    const colsStr = targetCols.length > 0 ? targetCols.map((c) => quoteIdentForEngine(engine, c.name)).join(', ') : L('sutun1, sutun2', 'column1, column2')
     const valsStr = targetCols.length > 0
       ? targetCols
           .map((c) => {
             const dt = c.data_type.toLowerCase()
             if (dt.includes('int') || dt.includes('num') || dt.includes('dec') || dt.includes('float') || dt.includes('double')) return '0'
             if (dt.includes('bool') || dt === 'bit') return engine === 'mssql' ? '1' : 'TRUE'
-            return `'deger'`
+            return `'${L('deger', 'value')}'`
           })
           .join(', ')
-      : "'deger1', 'deger2'"
+      : L("'deger1', 'deger2'", "'value1', 'value2'")
     return `INSERT INTO ${tbl} (${colsStr})\nVALUES (${valsStr});`
   }
 
   if (kind === 'update') {
-    const nonPk = columns.find((c) => !c.is_primary_key)?.name || columns[0]?.name || 'sutun'
+    const nonPk = columns.find((c) => !c.is_primary_key)?.name || columns[0]?.name || L('sutun', 'column')
     const qSet = quoteIdentForEngine(engine, nonPk)
     if (engine === 'clickhouse') {
-      return `ALTER TABLE ${tbl}\nUPDATE ${qSet} = 'yeni_deger'\nWHERE ${qPk} = 1;`
+      return `ALTER TABLE ${tbl}\nUPDATE ${qSet} = '${L('yeni_deger', 'new_value')}'\nWHERE ${qPk} = 1;`
     }
-    return `UPDATE ${tbl}\nSET ${qSet} = 'yeni_deger'\nWHERE ${qPk} = 1;`
+    return `UPDATE ${tbl}\nSET ${qSet} = '${L('yeni_deger', 'new_value')}'\nWHERE ${qPk} = 1;`
   }
 
   if (engine === 'clickhouse') {
@@ -924,7 +929,9 @@ export function analyzeSql(
   engine: SqlEngine,
   schema: SqlSchemaContext,
   runtimeError?: string | null,
+  lang: AssistantLang = 'tr',
 ): SqlDiagnostic[] {
+  const L = (tr: string, en: string) => (lang === 'en' ? en : tr)
   const diags: SqlDiagnostic[] = []
   if (!sql.trim()) return diags
 
@@ -948,14 +955,17 @@ export function analyzeSql(
       push({
         severity: 'error',
         code: 'UNCLOSED_STRING',
-        title: 'Kapatılmamış metin tırnağı',
-        message: `Satır ${tk.line}, sütun ${tk.col} konumunda başlayan tek tırnak (') kapatılmamış.`,
+        title: L('Kapatılmamış metin tırnağı', 'Unclosed string literal'),
+        message: L(
+          `Satır ${tk.line}, sütun ${tk.col} konumunda başlayan tek tırnak (') kapatılmamış.`,
+          `The single quote (') starting at line ${tk.line}, column ${tk.col} is not closed.`,
+        ),
         line: tk.line,
         col: tk.col,
         start: tk.start,
         end: tk.end,
         fix: {
-          label: "Eksik tek tırnağı (') ekle",
+          label: L("Eksik tek tırnağı (') ekle", "Add missing single quote (')"),
           apply: (src) => {
             const lineEnd = src.indexOf('\n', tk.start)
             const insertAt = lineEnd === -1 ? src.length : lineEnd
@@ -969,14 +979,17 @@ export function analyzeSql(
       push({
         severity: 'error',
         code: 'UNCLOSED_IDENT',
-        title: 'Kapatılmamış tanımlayıcı tırnağı',
-        message: `Satır ${tk.line}, sütun ${tk.col} konumundaki ${opener}...${closer} tanımlayıcısı kapatılmamış.`,
+        title: L('Kapatılmamış tanımlayıcı tırnağı', 'Unclosed identifier quote'),
+        message: L(
+          `Satır ${tk.line}, sütun ${tk.col} konumundaki ${opener}...${closer} tanımlayıcısı kapatılmamış.`,
+          `The ${opener}...${closer} identifier at line ${tk.line}, column ${tk.col} is not closed.`,
+        ),
         line: tk.line,
         col: tk.col,
         start: tk.start,
         end: tk.end,
         fix: {
-          label: `Eksik '${closer}' karakterini ekle`,
+          label: L(`Eksik '${closer}' karakterini ekle`, `Add missing '${closer}'`),
           apply: (src) => {
             const lineEnd = src.indexOf('\n', tk.start)
             const insertAt = lineEnd === -1 ? src.length : lineEnd
@@ -988,14 +1001,17 @@ export function analyzeSql(
       push({
         severity: 'error',
         code: 'UNCLOSED_COMMENT',
-        title: 'Kapatılmamış blok yorum (/* ... */)',
-        message: `Satır ${tk.line} konumunda açılan blok yorum '*/' ile kapatılmamış.`,
+        title: L('Kapatılmamış blok yorum (/* ... */)', 'Unclosed block comment (/* ... */)'),
+        message: L(
+          `Satır ${tk.line} konumunda açılan blok yorum '*/' ile kapatılmamış.`,
+          `The block comment opened at line ${tk.line} is not closed with '*/'.`,
+        ),
         line: tk.line,
         col: tk.col,
         start: tk.start,
         end: tk.end,
         fix: {
-          label: 'Eksik */ kapatmasını ekle',
+          label: L('Eksik */ kapatmasını ekle', 'Add missing */ terminator'),
           apply: (src) => src + ' */',
         },
       })
@@ -1012,14 +1028,17 @@ export function analyzeSql(
         push({
           severity: 'error',
           code: 'EXTRA_CLOSE_PAREN',
-          title: 'Fazladan kapanış parantezi ")"',
-          message: `Satır ${tk.line}, sütun ${tk.col} konumundaki ')' parantezinin karşılığı olan '(' bulunamadı.`,
+          title: L('Fazladan kapanış parantezi ")"', 'Extra closing parenthesis ")"'),
+          message: L(
+            `Satır ${tk.line}, sütun ${tk.col} konumundaki ')' parantezinin karşılığı olan '(' bulunamadı.`,
+            `No matching '(' was found for the ')' at line ${tk.line}, column ${tk.col}.`,
+          ),
           line: tk.line,
           col: tk.col,
           start: tk.start,
           end: tk.end,
           fix: {
-            label: 'Fazladan ")" parantezini kaldır',
+            label: L('Fazladan ")" parantezini kaldır', 'Remove extra ")"'),
             apply: (src) => replaceSpan(src, tk.start, tk.end, ''),
           },
         })
@@ -1035,14 +1054,20 @@ export function analyzeSql(
     push({
       severity: 'error',
       code: 'UNCLOSED_PAREN',
-      title: `${missingCount} adet kapatılmamış "(" parantezi`,
-      message: `Satır ${first.line}, sütun ${first.col} konumunda açılan parantez kapatılmamış.`,
+      title: L(
+        `${missingCount} adet kapatılmamış "(" parantezi`,
+        `${missingCount} unclosed "(" ${missingCount === 1 ? 'parenthesis' : 'parentheses'}`,
+      ),
+      message: L(
+        `Satır ${first.line}, sütun ${first.col} konumunda açılan parantez kapatılmamış.`,
+        `The parenthesis opened at line ${first.line}, column ${first.col} is not closed.`,
+      ),
       line: first.line,
       col: first.col,
       start: first.start,
       end: first.end,
       fix: {
-        label: `Eksik "${closers}" parantezini ekle`,
+        label: L(`Eksik "${closers}" parantezini ekle`, `Add missing "${closers}"`),
         apply: (src) => {
           const trimmed = src.trimEnd()
           if (trimmed.endsWith(';')) {
@@ -1091,14 +1116,20 @@ export function analyzeSql(
       push({
         severity: 'error',
         code: 'KEYWORD_TYPO',
-        title: `Yazım hatası: "${tk.value}" → "${correct}"`,
-        message: `"${tk.value}" geçerli bir SQL anahtar kelimesi değil. Muhtemelen "${correct}" demek istediniz.`,
+        title: L(
+          `Yazım hatası: "${tk.value}" → "${correct}"`,
+          `Typo: "${tk.value}" → "${correct}"`,
+        ),
+        message: L(
+          `"${tk.value}" geçerli bir SQL anahtar kelimesi değil. Muhtemelen "${correct}" demek istediniz.`,
+          `"${tk.value}" is not a valid SQL keyword. Did you mean "${correct}"?`,
+        ),
         line: tk.line,
         col: tk.col,
         start: tk.start,
         end: tk.end,
         fix: {
-          label: `"${correct}" olarak düzelt`,
+          label: L(`"${correct}" olarak düzelt`, `Fix as "${correct}"`),
           apply: (src) => replaceSpan(src, tk.start, tk.end, correct),
         },
       })
@@ -1113,14 +1144,20 @@ export function analyzeSql(
         push({
           severity: 'error',
           code: 'TRAILING_COMMA',
-          title: `"${next.value}" öncesinde gereksiz virgül`,
-          message: `Satır ${tk.line}, sütun ${tk.col} konumundaki virgül "${next.value}" öncesinde sözdizimi hatasına yol açar.`,
+          title: L(
+            `"${next.value}" öncesinde gereksiz virgül`,
+            `Trailing comma before "${next.value}"`,
+          ),
+          message: L(
+            `Satır ${tk.line}, sütun ${tk.col} konumundaki virgül "${next.value}" öncesinde sözdizimi hatasına yol açar.`,
+            `The comma at line ${tk.line}, column ${tk.col} causes a syntax error before "${next.value}".`,
+          ),
           line: tk.line,
           col: tk.col,
           start: tk.start,
           end: tk.end,
           fix: {
-            label: 'Gereksiz virgülü sil',
+            label: L('Gereksiz virgülü sil', 'Remove trailing comma'),
             apply: (src) => replaceSpan(src, tk.start, tk.end, ''),
           },
         })
@@ -1137,14 +1174,20 @@ export function analyzeSql(
       push({
         severity: 'error',
         code: 'DUPLICATE_KEYWORD',
-        title: `Yinelenen anahtar kelime: "${tk.upper} ${tk.upper}"`,
-        message: `"${tk.upper}" kelimesi art arda iki kez yazılmış.`,
+        title: L(
+          `Yinelenen anahtar kelime: "${tk.upper} ${tk.upper}"`,
+          `Duplicate keyword: "${tk.upper} ${tk.upper}"`,
+        ),
+        message: L(
+          `"${tk.upper}" kelimesi art arda iki kez yazılmış.`,
+          `The keyword "${tk.upper}" is repeated consecutively.`,
+        ),
         line: tk.line,
         col: tk.col,
         start: tk.start,
         end: tk.end,
         fix: {
-          label: 'Fazladan tekrarı sil',
+          label: L('Fazladan tekrarı sil', 'Remove duplicate keyword'),
           apply: (src) => replaceSpan(src, prev.end, tk.end, ''),
         },
       })
@@ -1162,14 +1205,20 @@ export function analyzeSql(
       push({
         severity: 'warning',
         code: 'NULL_COMPARISON',
-        title: `NULL karşılaştırması: "${tk.value} NULL" yerine "${replacement}"`,
-        message: `SQL'de NULL değerleri "${tk.value}" ile karşılaştırılamaz (her zaman UNKNOWN döner). "${replacement}" kullanılmalıdır.`,
+        title: L(
+          `NULL karşılaştırması: "${tk.value} NULL" yerine "${replacement}"`,
+          `NULL comparison: use "${replacement}" instead of "${tk.value} NULL"`,
+        ),
+        message: L(
+          `SQL'de NULL değerleri "${tk.value}" ile karşılaştırılamaz (her zaman UNKNOWN döner). "${replacement}" kullanılmalıdır.`,
+          `NULL values cannot be compared with "${tk.value}" in SQL (it always evaluates to UNKNOWN). Use "${replacement}".`,
+        ),
         line: tk.line,
         col: tk.col,
         start: tk.start,
         end: next.end,
         fix: {
-          label: `"${replacement}" olarak düzelt`,
+          label: L(`"${replacement}" olarak düzelt`, `Fix as "${replacement}"`),
           apply: (src) => replaceSpan(src, tk.start, next.end, replacement),
         },
       })
@@ -1185,8 +1234,11 @@ export function analyzeSql(
       push({
         severity: 'error',
         code: 'EMPTY_IN',
-        title: 'Boş IN () listesi',
-        message: 'IN () ifadesi en az bir değer veya alt sorgu içermelidir.',
+        title: L('Boş IN () listesi', 'Empty IN () list'),
+        message: L(
+          'IN () ifadesi en az bir değer veya alt sorgu içermelidir.',
+          'An IN () clause must contain at least one value or subquery.',
+        ),
         line: tk.line,
         col: tk.col,
         start: tk.start,
@@ -1200,17 +1252,24 @@ export function analyzeSql(
       const inner = stripIdentQuotes(tk.value)
       if (engine === 'postgres' || engine === 'cockroachdb') {
         const fixed = `"${inner.replace(/"/g, '""')}"`
+        const engineLabel = engine === 'postgres' ? 'PostgreSQL' : 'CockroachDB'
         push({
           severity: 'error',
           code: 'DIALECT_BACKTICK',
-          title: `${engine === 'postgres' ? 'PostgreSQL' : 'CockroachDB'} ters tırnak (\`) desteklemez`,
-          message: `Ters tırnak (\`${inner}\`) MySQL sözdizimidir. Bu motorda çift tırnak (${fixed}) kullanılır.`,
+          title: L(
+            `${engineLabel} ters tırnak (\`) desteklemez`,
+            `${engineLabel} does not support backticks (\`)`,
+          ),
+          message: L(
+            `Ters tırnak (\`${inner}\`) MySQL sözdizimidir. Bu motorda çift tırnak (${fixed}) kullanılır.`,
+            `Backticks (\`${inner}\`) are MySQL syntax. Use double quotes (${fixed}) on this engine.`,
+          ),
           line: tk.line,
           col: tk.col,
           start: tk.start,
           end: tk.end,
           fix: {
-            label: `${fixed} olarak dönüştür`,
+            label: L(`${fixed} olarak dönüştür`, `Convert to ${fixed}`),
             apply: (src) => replaceSpan(src, tk.start, tk.end, fixed),
           },
         })
@@ -1219,14 +1278,20 @@ export function analyzeSql(
         push({
           severity: 'error',
           code: 'DIALECT_BACKTICK_MSSQL',
-          title: 'MSSQL ters tırnak (`) desteklemez',
-          message: `T-SQL'de tanımlayıcılar köşeli parantez (${fixed}) ile yazılır.`,
+          title: L(
+            'MSSQL ters tırnak (`) desteklemez',
+            'MSSQL does not support backticks (`)',
+          ),
+          message: L(
+            `T-SQL'de tanımlayıcılar köşeli parantez (${fixed}) ile yazılır.`,
+            `In T-SQL, identifiers are wrapped in square brackets (${fixed}).`,
+          ),
           line: tk.line,
           col: tk.col,
           start: tk.start,
           end: tk.end,
           fix: {
-            label: `${fixed} olarak dönüştür`,
+            label: L(`${fixed} olarak dönüştür`, `Convert to ${fixed}`),
             apply: (src) => replaceSpan(src, tk.start, tk.end, fixed),
           },
         })
@@ -1242,14 +1307,20 @@ export function analyzeSql(
       push({
         severity: 'error',
         code: 'DIALECT_ILIKE',
-        title: `"ILIKE" ${engine.toUpperCase()} tarafından desteklenmez`,
-        message: 'ILIKE PostgreSQL/ClickHouse operatörüdür. Bu motorda LIKE kullanılmalıdır.',
+        title: L(
+          `"ILIKE" ${engine.toUpperCase()} tarafından desteklenmez`,
+          `"ILIKE" is not supported by ${engine.toUpperCase()}`,
+        ),
+        message: L(
+          'ILIKE PostgreSQL/ClickHouse operatörüdür. Bu motorda LIKE kullanılmalıdır.',
+          'ILIKE is a PostgreSQL/ClickHouse operator. Use LIKE on this engine.',
+        ),
         line: tk.line,
         col: tk.col,
         start: tk.start,
         end: tk.end,
         fix: {
-          label: '"LIKE" olarak düzelt',
+          label: L('"LIKE" olarak düzelt', 'Fix as "LIKE"'),
           apply: (src) => replaceSpan(src, tk.start, tk.end, 'LIKE'),
         },
       })
@@ -1268,14 +1339,20 @@ export function analyzeSql(
       push({
         severity: 'error',
         code: 'DIALECT_DOUBLE_COLON_CAST',
-        title: `"::" tip dönüşümü ${engine.toUpperCase()} dilinde geçersiz`,
-        message: `"::" PostgreSQL sözdizimidir. Bu motorda "${castExpr}" kullanın.`,
+        title: L(
+          `"::" tip dönüşümü ${engine.toUpperCase()} dilinde geçersiz`,
+          `"::" cast syntax is not valid in ${engine.toUpperCase()}`,
+        ),
+        message: L(
+          `"::" PostgreSQL sözdizimidir. Bu motorda "${castExpr}" kullanın.`,
+          `"::" is PostgreSQL syntax. Use "${castExpr}" on this engine.`,
+        ),
         line: tk.line,
         col: tk.col,
         start: prev.start,
         end: next.end,
         fix: {
-          label: `"${castExpr}" olarak dönüştür`,
+          label: L(`"${castExpr}" olarak dönüştür`, `Convert to "${castExpr}"`),
           apply: (src) => replaceSpan(src, prev.start, next.end, castExpr),
         },
       })
@@ -1287,14 +1364,20 @@ export function analyzeSql(
         push({
           severity: 'error',
           code: 'DIALECT_IFNULL_PG',
-          title: 'PostgreSQL\'de "IFNULL" yerine "COALESCE" kullanılır',
-          message: 'IFNULL() MySQL fonksiyonudur; PostgreSQL/CockroachDB için COALESCE() kullanın.',
+          title: L(
+            'PostgreSQL\'de "IFNULL" yerine "COALESCE" kullanılır',
+            'Use "COALESCE" instead of "IFNULL" in PostgreSQL',
+          ),
+          message: L(
+            'IFNULL() MySQL fonksiyonudur; PostgreSQL/CockroachDB için COALESCE() kullanın.',
+            'IFNULL() is a MySQL function; use COALESCE() for PostgreSQL/CockroachDB.',
+          ),
           line: tk.line,
           col: tk.col,
           start: tk.start,
           end: tk.end,
           fix: {
-            label: 'COALESCE olarak değiştir',
+            label: L('COALESCE olarak değiştir', 'Replace with COALESCE'),
             apply: (src) => replaceSpan(src, tk.start, tk.end, 'COALESCE'),
           },
         })
@@ -1302,14 +1385,20 @@ export function analyzeSql(
         push({
           severity: 'error',
           code: 'DIALECT_IFNULL_MSSQL',
-          title: 'T-SQL\'de "IFNULL" yerine "ISNULL" kullanılır',
-          message: 'MSSQL\'de IFNULL() tanımlı değildir; ISNULL() veya COALESCE() kullanın.',
+          title: L(
+            'T-SQL\'de "IFNULL" yerine "ISNULL" kullanılır',
+            'Use "ISNULL" instead of "IFNULL" in T-SQL',
+          ),
+          message: L(
+            'MSSQL\'de IFNULL() tanımlı değildir; ISNULL() veya COALESCE() kullanın.',
+            'IFNULL() is not defined in MSSQL; use ISNULL() or COALESCE().',
+          ),
           line: tk.line,
           col: tk.col,
           start: tk.start,
           end: tk.end,
           fix: {
-            label: 'ISNULL olarak değiştir',
+            label: L('ISNULL olarak değiştir', 'Replace with ISNULL'),
             apply: (src) => replaceSpan(src, tk.start, tk.end, 'ISNULL'),
           },
         })
@@ -1317,14 +1406,20 @@ export function analyzeSql(
         push({
           severity: 'warning',
           code: 'DIALECT_IFNULL_CH',
-          title: 'ClickHouse\'da fonksiyon adı büyük/küçük harfe duyarlı: "ifNull"',
-          message: 'ClickHouse\'da camelCase "ifNull" veya "coalesce" kullanılması gerekir.',
+          title: L(
+            'ClickHouse\'da fonksiyon adı büyük/küçük harfe duyarlı: "ifNull"',
+            'Function name is case-sensitive in ClickHouse: "ifNull"',
+          ),
+          message: L(
+            'ClickHouse\'da camelCase "ifNull" veya "coalesce" kullanılması gerekir.',
+            'Use camelCase "ifNull" or "coalesce" in ClickHouse.',
+          ),
           line: tk.line,
           col: tk.col,
           start: tk.start,
           end: tk.end,
           fix: {
-            label: '"ifNull" olarak düzelt',
+            label: L('"ifNull" olarak düzelt', 'Fix as "ifNull"'),
             apply: (src) => replaceSpan(src, tk.start, tk.end, 'ifNull'),
           },
         })
@@ -1338,14 +1433,20 @@ export function analyzeSql(
       push({
         severity: 'error',
         code: 'DIALECT_GETDATE',
-        title: `GETDATE() yalnızca MSSQL (T-SQL) fonksiyonudur`,
-        message: `Bu veritabanında "${replacement}" kullanılmalıdır.`,
+        title: L(
+          `GETDATE() yalnızca MSSQL (T-SQL) fonksiyonudur`,
+          `GETDATE() is only available in MSSQL (T-SQL)`,
+        ),
+        message: L(
+          `Bu veritabanında "${replacement}" kullanılmalıdır.`,
+          `Use "${replacement}" in this database engine.`,
+        ),
         line: tk.line,
         col: tk.col,
         start: tk.start,
         end: closeTok.end,
         fix: {
-          label: `"${replacement}" olarak dönüştür`,
+          label: L(`"${replacement}" olarak dönüştür`, `Convert to "${replacement}"`),
           apply: (src) => replaceSpan(src, tk.start, closeTok.end, replacement),
         },
       })
@@ -1358,14 +1459,20 @@ export function analyzeSql(
         push({
           severity: 'error',
           code: 'DIALECT_NOW_MSSQL',
-          title: 'MSSQL\'de NOW() yerine GETDATE() kullanılır',
-          message: 'T-SQL\'de geçerli zaman için GETDATE() veya SYSDATETIME() kullanılmalıdır.',
+          title: L(
+            'MSSQL\'de NOW() yerine GETDATE() kullanılır',
+            'Use GETDATE() instead of NOW() in MSSQL',
+          ),
+          message: L(
+            'T-SQL\'de geçerli zaman için GETDATE() veya SYSDATETIME() kullanılmalıdır.',
+            'Use GETDATE() or SYSDATETIME() for the current timestamp in T-SQL.',
+          ),
           line: tk.line,
           col: tk.col,
           start: tk.start,
           end: endPos,
           fix: {
-            label: 'GETDATE() olarak değiştir',
+            label: L('GETDATE() olarak değiştir', 'Replace with GETDATE()'),
             apply: (src) => replaceSpan(src, tk.start, endPos, 'GETDATE()'),
           },
         })
@@ -1374,14 +1481,20 @@ export function analyzeSql(
         push({
           severity: 'error',
           code: 'DIALECT_NOW_SQLITE',
-          title: 'SQLite\'ta NOW() tanımlı değildir',
-          message: "SQLite'ta geçerli zaman için CURRENT_TIMESTAMP veya datetime('now') kullanılır.",
+          title: L(
+            'SQLite\'ta NOW() tanımlı değildir',
+            'NOW() is not defined in SQLite',
+          ),
+          message: L(
+            "SQLite'ta geçerli zaman için CURRENT_TIMESTAMP veya datetime('now') kullanılır.",
+            "Use CURRENT_TIMESTAMP or datetime('now') for the current time in SQLite.",
+          ),
           line: tk.line,
           col: tk.col,
           start: tk.start,
           end: endPos,
           fix: {
-            label: 'CURRENT_TIMESTAMP olarak değiştir',
+            label: L('CURRENT_TIMESTAMP olarak değiştir', 'Replace with CURRENT_TIMESTAMP'),
             apply: (src) => replaceSpan(src, tk.start, endPos, 'CURRENT_TIMESTAMP'),
           },
         })
@@ -1394,14 +1507,20 @@ export function analyzeSql(
         push({
           severity: 'error',
           code: 'DIALECT_AUTOINC_PG',
-          title: 'PostgreSQL\'de AUTO_INCREMENT yerine IDENTITY / SERIAL kullanılır',
-          message: 'AUTO_INCREMENT MySQL sözdizimidir. PostgreSQL\'de GENERATED BY DEFAULT AS IDENTITY kullanın.',
+          title: L(
+            'PostgreSQL\'de AUTO_INCREMENT yerine IDENTITY / SERIAL kullanılır',
+            'Use IDENTITY / SERIAL instead of AUTO_INCREMENT in PostgreSQL',
+          ),
+          message: L(
+            'AUTO_INCREMENT MySQL sözdizimidir. PostgreSQL\'de GENERATED BY DEFAULT AS IDENTITY kullanın.',
+            'AUTO_INCREMENT is MySQL syntax. Use GENERATED BY DEFAULT AS IDENTITY in PostgreSQL.',
+          ),
           line: tk.line,
           col: tk.col,
           start: tk.start,
           end: tk.end,
           fix: {
-            label: 'GENERATED BY DEFAULT AS IDENTITY yap',
+            label: L('GENERATED BY DEFAULT AS IDENTITY yap', 'Change to GENERATED BY DEFAULT AS IDENTITY'),
             apply: (src) => replaceSpan(src, tk.start, tk.end, 'GENERATED BY DEFAULT AS IDENTITY'),
           },
         })
@@ -1409,14 +1528,20 @@ export function analyzeSql(
         push({
           severity: 'error',
           code: 'DIALECT_AUTOINC_SQLITE',
-          title: 'SQLite\'ta "AUTO_INCREMENT" değil "AUTOINCREMENT" yazılır',
-          message: 'SQLite alt çizgisiz AUTOINCREMENT anahtar kelimesini kullanır.',
+          title: L(
+            'SQLite\'ta "AUTO_INCREMENT" değil "AUTOINCREMENT" yazılır',
+            'SQLite uses "AUTOINCREMENT" instead of "AUTO_INCREMENT"',
+          ),
+          message: L(
+            'SQLite alt çizgisiz AUTOINCREMENT anahtar kelimesini kullanır.',
+            'SQLite uses the AUTOINCREMENT keyword without an underscore.',
+          ),
           line: tk.line,
           col: tk.col,
           start: tk.start,
           end: tk.end,
           fix: {
-            label: 'AUTOINCREMENT olarak düzelt',
+            label: L('AUTOINCREMENT olarak düzelt', 'Fix as AUTOINCREMENT'),
             apply: (src) => replaceSpan(src, tk.start, tk.end, 'AUTOINCREMENT'),
           },
         })
@@ -1424,14 +1549,20 @@ export function analyzeSql(
         push({
           severity: 'error',
           code: 'DIALECT_AUTOINC_MSSQL',
-          title: 'MSSQL\'de AUTO_INCREMENT yerine IDENTITY(1,1) kullanılır',
-          message: 'T-SQL otomatik artan sütunlar için IDENTITY(1,1) kullanır.',
+          title: L(
+            'MSSQL\'de AUTO_INCREMENT yerine IDENTITY(1,1) kullanılır',
+            'Use IDENTITY(1,1) instead of AUTO_INCREMENT in MSSQL',
+          ),
+          message: L(
+            'T-SQL otomatik artan sütunlar için IDENTITY(1,1) kullanır.',
+            'T-SQL uses IDENTITY(1,1) for auto-incrementing columns.',
+          ),
           line: tk.line,
           col: tk.col,
           start: tk.start,
           end: tk.end,
           fix: {
-            label: 'IDENTITY(1,1) olarak değiştir',
+            label: L('IDENTITY(1,1) olarak değiştir', 'Replace with IDENTITY(1,1)'),
             apply: (src) => replaceSpan(src, tk.start, tk.end, 'IDENTITY(1,1)'),
           },
         })
@@ -1439,14 +1570,20 @@ export function analyzeSql(
         push({
           severity: 'error',
           code: 'DIALECT_AUTOINC_CH',
-          title: 'ClickHouse AUTO_INCREMENT desteklemez',
-          message: 'ClickHouse analitik sütun motorudur; otomatik artan sayaç yerine UInt64 veya UUID kullanın.',
+          title: L(
+            'ClickHouse AUTO_INCREMENT desteklemez',
+            'ClickHouse does not support AUTO_INCREMENT',
+          ),
+          message: L(
+            'ClickHouse analitik sütun motorudur; otomatik artan sayaç yerine UInt64 veya UUID kullanın.',
+            'ClickHouse is a columnar analytics engine; use UInt64 or UUID instead of auto-increment.',
+          ),
           line: tk.line,
           col: tk.col,
           start: tk.start,
           end: tk.end,
           fix: {
-            label: 'AUTO_INCREMENT ifadesini kaldır',
+            label: L('AUTO_INCREMENT ifadesini kaldır', 'Remove AUTO_INCREMENT'),
             apply: (src) => replaceSpan(src, tk.start, tk.end, ''),
           },
         })
@@ -1459,14 +1596,20 @@ export function analyzeSql(
         push({
           severity: 'warning',
           code: 'DIALECT_SERIAL_MYSQL',
-          title: `MySQL/MariaDB için "${rep}" önerilir`,
-          message: 'SERIAL PostgreSQL takma adıdır; açık tip ve AUTO_INCREMENT kullanmanız önerilir.',
+          title: L(
+            `MySQL/MariaDB için "${rep}" önerilir`,
+            `"${rep}" is recommended for MySQL/MariaDB`,
+          ),
+          message: L(
+            'SERIAL PostgreSQL takma adıdır; açık tip ve AUTO_INCREMENT kullanmanız önerilir.',
+            'SERIAL is a PostgreSQL alias; prefer an explicit integer type with AUTO_INCREMENT.',
+          ),
           line: tk.line,
           col: tk.col,
           start: tk.start,
           end: tk.end,
           fix: {
-            label: `"${rep}" olarak dönüştür`,
+            label: L(`"${rep}" olarak dönüştür`, `Convert to "${rep}"`),
             apply: (src) => replaceSpan(src, tk.start, tk.end, rep),
           },
         })
@@ -1474,14 +1617,20 @@ export function analyzeSql(
         push({
           severity: 'error',
           code: 'DIALECT_SERIAL_SQLITE',
-          title: 'SQLite SERIAL tipini otomatik artan olarak tanımaz',
-          message: 'SQLite\'ta otomatik artan birincil anahtar için INTEGER PRIMARY KEY AUTOINCREMENT gerekir.',
+          title: L(
+            'SQLite SERIAL tipini otomatik artan olarak tanımaz',
+            'SQLite does not recognize SERIAL as auto-incrementing',
+          ),
+          message: L(
+            'SQLite\'ta otomatik artan birincil anahtar için INTEGER PRIMARY KEY AUTOINCREMENT gerekir.',
+            'Use INTEGER PRIMARY KEY AUTOINCREMENT for an auto-incrementing primary key in SQLite.',
+          ),
           line: tk.line,
           col: tk.col,
           start: tk.start,
           end: tk.end,
           fix: {
-            label: 'INTEGER olarak değiştir',
+            label: L('INTEGER olarak değiştir', 'Replace with INTEGER'),
             apply: (src) => replaceSpan(src, tk.start, tk.end, 'INTEGER'),
           },
         })
@@ -1490,14 +1639,20 @@ export function analyzeSql(
         push({
           severity: 'error',
           code: 'DIALECT_SERIAL_MSSQL',
-          title: `MSSQL'de "${tk.upper}" geçersizdir`,
-          message: `T-SQL'de "${rep}" kullanılmalıdır.`,
+          title: L(
+            `MSSQL'de "${tk.upper}" geçersizdir`,
+            `"${tk.upper}" is not valid in MSSQL`,
+          ),
+          message: L(
+            `T-SQL'de "${rep}" kullanılmalıdır.`,
+            `Use "${rep}" in T-SQL.`,
+          ),
           line: tk.line,
           col: tk.col,
           start: tk.start,
           end: tk.end,
           fix: {
-            label: `"${rep}" olarak dönüştür`,
+            label: L(`"${rep}" olarak dönüştür`, `Convert to "${rep}"`),
             apply: (src) => replaceSpan(src, tk.start, tk.end, rep),
           },
         })
@@ -1520,14 +1675,20 @@ export function analyzeSql(
       push({
         severity: 'error',
         code: 'DIALECT_LIMIT_COMMA',
-        title: `PostgreSQL'de "LIMIT ${offsetNum}, ${countNum}" desteklenmez`,
-        message: `MySQL virgüllü LIMIT sözdizimi yerine "${replacement}" kullanılmalıdır.`,
+        title: L(
+          `PostgreSQL'de "LIMIT ${offsetNum}, ${countNum}" desteklenmez`,
+          `"LIMIT ${offsetNum}, ${countNum}" is not supported in PostgreSQL`,
+        ),
+        message: L(
+          `MySQL virgüllü LIMIT sözdizimi yerine "${replacement}" kullanılmalıdır.`,
+          `Use "${replacement}" instead of MySQL comma-separated LIMIT syntax.`,
+        ),
         line: tk.line,
         col: tk.col,
         start: tk.start,
         end: endPos,
         fix: {
-          label: `"${replacement}" olarak dönüştür`,
+          label: L(`"${replacement}" olarak dönüştür`, `Convert to "${replacement}"`),
           apply: (src) => replaceSpan(src, tk.start, endPos, replacement),
         },
       })
@@ -1544,14 +1705,20 @@ export function analyzeSql(
       push({
         severity: 'error',
         code: 'DIALECT_TRUNCATE_SQLITE',
-        title: 'SQLite "TRUNCATE TABLE" komutunu desteklemez',
-        message: 'SQLite\'ta tabloyu boşaltmak için "DELETE FROM" komutu kullanılır.',
+        title: L(
+          'SQLite "TRUNCATE TABLE" komutunu desteklemez',
+          'SQLite does not support "TRUNCATE TABLE"',
+        ),
+        message: L(
+          'SQLite\'ta tabloyu boşaltmak için "DELETE FROM" komutu kullanılır.',
+          'Use "DELETE FROM" to clear a table in SQLite.',
+        ),
         line: tk.line,
         col: tk.col,
         start: tk.start,
         end: next.end,
         fix: {
-          label: '"DELETE FROM" olarak dönüştür',
+          label: L('"DELETE FROM" olarak dönüştür', 'Convert to "DELETE FROM"'),
           apply: (src) => replaceSpan(src, tk.start, next.end, 'DELETE FROM'),
         },
       })
@@ -1588,14 +1755,23 @@ export function analyzeSql(
       push({
         severity: 'error',
         code: 'DIALECT_SHOW',
-        title: `"SHOW ${next.upper}" bu SQL motorunda desteklenmez`,
-        message: `MySQL komutu yerine ${engine.toUpperCase()} uyumlu sistem sorgusu kullanın.`,
+        title: L(
+          `"SHOW ${next.upper}" bu SQL motorunda desteklenmez`,
+          `"SHOW ${next.upper}" is not supported by this SQL engine`,
+        ),
+        message: L(
+          `MySQL komutu yerine ${engine.toUpperCase()} uyumlu sistem sorgusu kullanın.`,
+          `Use a ${engine.toUpperCase()}-compatible system query instead of the MySQL command.`,
+        ),
         line: tk.line,
         col: tk.col,
         start: tk.start,
         end: next.end,
         fix: {
-          label: `${engine.toUpperCase()} karşılığına dönüştür`,
+          label: L(
+            `${engine.toUpperCase()} karşılığına dönüştür`,
+            `Convert to ${engine.toUpperCase()} equivalent`,
+          ),
           apply: (src) => replaceSpan(src, tk.start, next.end, replacement),
         },
       })
@@ -1632,14 +1808,23 @@ export function analyzeSql(
         push({
           severity: 'error',
           code: 'DIALECT_LIMIT_MSSQL',
-          title: `MSSQL "LIMIT ${numTok.value}" sözdizimini desteklemez`,
-          message: `T-SQL'de satır sınırlamak için "SELECT TOP ${numTok.value} ..." kullanılmalıdır.`,
+          title: L(
+            `MSSQL "LIMIT ${numTok.value}" sözdizimini desteklemez`,
+            `MSSQL does not support "LIMIT ${numTok.value}" syntax`,
+          ),
+          message: L(
+            `T-SQL'de satır sınırlamak için "SELECT TOP ${numTok.value} ..." kullanılmalıdır.`,
+            `Use "SELECT TOP ${numTok.value} ..." to limit rows in T-SQL.`,
+          ),
           line: limitTok.line,
           col: limitTok.col,
           start: limitTok.start,
           end: numTok.end,
           fix: {
-            label: `"SELECT TOP ${numTok.value}" biçimine dönüştür`,
+            label: L(
+              `"SELECT TOP ${numTok.value}" biçimine dönüştür`,
+              `Convert to "SELECT TOP ${numTok.value}"`,
+            ),
             apply: (src) => {
               // Remove LIMIT N (and optional preceding whitespace), insert TOP N after SELECT [DISTINCT]
               let removeStart = limitTok.start
@@ -1667,14 +1852,23 @@ export function analyzeSql(
         push({
           severity: 'error',
           code: 'DIALECT_TOP_NON_MSSQL',
-          title: `"SELECT TOP ${numTok.value}" yalnızca MSSQL sözdizimidir`,
-          message: `Bu veritabanında satır sınırlamak için sorgu sonuna "LIMIT ${numTok.value}" eklenir.`,
+          title: L(
+            `"SELECT TOP ${numTok.value}" yalnızca MSSQL sözdizimidir`,
+            `"SELECT TOP ${numTok.value}" is MSSQL-only syntax`,
+          ),
+          message: L(
+            `Bu veritabanında satır sınırlamak için sorgu sonuna "LIMIT ${numTok.value}" eklenir.`,
+            `Add "LIMIT ${numTok.value}" at the end of the query to limit rows on this engine.`,
+          ),
           line: topTok.line,
           col: topTok.col,
           start: topTok.start,
           end: numTok.end,
           fix: {
-            label: `"LIMIT ${numTok.value}" biçimine dönüştür`,
+            label: L(
+              `"LIMIT ${numTok.value}" biçimine dönüştür`,
+              `Convert to "LIMIT ${numTok.value}"`,
+            ),
             apply: (src) => {
               let rmEnd = numTok.end
               while (rmEnd < src.length && src[rmEnd] === ' ') rmEnd++
@@ -1699,14 +1893,23 @@ export function analyzeSql(
       push({
         severity: 'error',
         code: 'CLICKHOUSE_MISSING_ENGINE',
-        title: 'ClickHouse CREATE TABLE ifadesinde ENGINE eksik',
-        message: 'ClickHouse tabloları mutlaka bir tablo motoru (örn. ENGINE = MergeTree() ORDER BY tuple()) belirtmelidir.',
+        title: L(
+          'ClickHouse CREATE TABLE ifadesinde ENGINE eksik',
+          'Missing ENGINE in ClickHouse CREATE TABLE',
+        ),
+        message: L(
+          'ClickHouse tabloları mutlaka bir tablo motoru (örn. ENGINE = MergeTree() ORDER BY tuple()) belirtmelidir.',
+          'ClickHouse tables must specify a table engine (e.g. ENGINE = MergeTree() ORDER BY tuple()).',
+        ),
         line: first.line,
         col: first.col,
         start: stmtStart,
         end: stmtEnd,
         fix: {
-          label: 'ENGINE = MergeTree() ORDER BY tuple() ekle',
+          label: L(
+            'ENGINE = MergeTree() ORDER BY tuple() ekle',
+            'Add ENGINE = MergeTree() ORDER BY tuple()',
+          ),
           apply: (src) =>
             src.slice(0, stmtEnd) + ' ENGINE = MergeTree() ORDER BY tuple()' + src.slice(stmtEnd),
         },
@@ -1726,14 +1929,23 @@ export function analyzeSql(
       push({
         severity: 'warning',
         code: 'CLICKHOUSE_DELETE_SYNTAX',
-        title: 'ClickHouse\'da satır silme "ALTER TABLE ... DELETE WHERE ..." ile yapılır',
-        message: 'MergeTree tablolarında standart DELETE FROM yerine ALTER TABLE ... DELETE WHERE ... önerilir.',
+        title: L(
+          'ClickHouse\'da satır silme "ALTER TABLE ... DELETE WHERE ..." ile yapılır',
+          'Row deletion in ClickHouse uses "ALTER TABLE ... DELETE WHERE ..."',
+        ),
+        message: L(
+          'MergeTree tablolarında standart DELETE FROM yerine ALTER TABLE ... DELETE WHERE ... önerilir.',
+          'For MergeTree tables, ALTER TABLE ... DELETE WHERE ... is recommended instead of DELETE FROM.',
+        ),
         line: first.line,
         col: first.col,
         start: first.start,
         end: tblTok.end,
         fix: {
-          label: `ALTER TABLE ${tblTok.value} DELETE olarak dönüştür`,
+          label: L(
+            `ALTER TABLE ${tblTok.value} DELETE olarak dönüştür`,
+            `Convert to ALTER TABLE ${tblTok.value} DELETE`,
+          ),
           apply: (src) => replaceSpan(src, first.start, tblTok.end, `ALTER TABLE ${tblTok.value} DELETE`),
         },
       })
@@ -1746,14 +1958,20 @@ export function analyzeSql(
         push({
           severity: 'warning',
           code: 'MISSING_WHERE',
-          title: `Dikkat: WHERE koşulu olmayan ${first.upper} komutu`,
-          message: `Bu ${first.upper} ifadesi tablodaki TÜM satırları etkileyebilir. İstenmeyen veri kaybını önlemek için WHERE koşulu ekleyin.`,
+          title: L(
+            `Dikkat: WHERE koşulu olmayan ${first.upper} komutu`,
+            `Warning: ${first.upper} statement without a WHERE clause`,
+          ),
+          message: L(
+            `Bu ${first.upper} ifadesi tablodaki TÜM satırları etkileyebilir. İstenmeyen veri kaybını önlemek için WHERE koşulu ekleyin.`,
+            `This ${first.upper} statement may affect ALL rows in the table. Add a WHERE clause to prevent accidental data loss.`,
+          ),
           line: first.line,
           col: first.col,
           start: first.start,
           end: stmtEnd,
           fix: {
-            label: 'WHERE koşulu şablonu ekle',
+            label: L('WHERE koşulu şablonu ekle', 'Add WHERE clause template'),
             apply: (src) => src.slice(0, stmtEnd) + ' WHERE id = 1' + src.slice(stmtEnd),
           },
         })
@@ -1763,14 +1981,20 @@ export function analyzeSql(
         push({
           severity: 'error',
           code: 'UPDATE_MISSING_SET',
-          title: 'UPDATE ifadesinde "SET" anahtar kelimesi eksik',
-          message: 'UPDATE <tablo> SET <sütun> = <değer> biçiminde yazılmalıdır.',
+          title: L(
+            'UPDATE ifadesinde "SET" anahtar kelimesi eksik',
+            'Missing "SET" keyword in UPDATE statement',
+          ),
+          message: L(
+            'UPDATE <tablo> SET <sütun> = <değer> biçiminde yazılmalıdır.',
+            'Use the syntax: UPDATE <table> SET <column> = <value>.',
+          ),
           line: afterTable.line,
           col: afterTable.col,
           start: afterTable.start,
           end: afterTable.end,
           fix: {
-            label: '"SET" ekle',
+            label: L('"SET" ekle', 'Add "SET"'),
             apply: (src) => src.slice(0, afterTable.end) + ' SET' + src.slice(afterTable.end),
           },
         })
@@ -1818,14 +2042,20 @@ export function analyzeSql(
             push({
               severity: 'warning',
               code: 'UNKNOWN_TABLE_TYPO',
-              title: `"${rawName}" tablosu bulunamadı — "${closest}" mi demek istediniz?`,
-              message: `Aktif veritabanında "${rawName}" adında bir tablo yok. En yakın eşleşme: "${closest}".`,
+              title: L(
+                `"${rawName}" tablosu bulunamadı — "${closest}" mi demek istediniz?`,
+                `Table "${rawName}" not found — did you mean "${closest}"?`,
+              ),
+              message: L(
+                `Aktif veritabanında "${rawName}" adında bir tablo yok. En yakın eşleşme: "${closest}".`,
+                `No table named "${rawName}" exists in the active database. Closest match: "${closest}".`,
+              ),
               line: tblTok.line,
               col: tblTok.col,
               start: tblTok.start,
               end: tblTok.end,
               fix: {
-                label: `"${closest}" olarak düzelt`,
+                label: L(`"${closest}" olarak düzelt`, `Fix as "${closest}"`),
                 apply: (src) => replaceSpan(src, tblTok.start, tblTok.end, fixedIdent),
               },
             })
@@ -1856,14 +2086,20 @@ export function analyzeSql(
             push({
               severity: 'error',
               code: 'UNKNOWN_COLUMN_TYPO',
-              title: `"${tbl.name}.${colRaw}" sütunu bulunamadı → "${closestCol}"`,
-              message: `"${tbl.name}" tablosunda "${colRaw}" sütunu yok. En yakın sütun: "${closestCol}".`,
+              title: L(
+                `"${tbl.name}.${colRaw}" sütunu bulunamadı → "${closestCol}"`,
+                `Column "${tbl.name}.${colRaw}" not found → "${closestCol}"`,
+              ),
+              message: L(
+                `"${tbl.name}" tablosunda "${colRaw}" sütunu yok. En yakın sütun: "${closestCol}".`,
+                `Table "${tbl.name}" has no column "${colRaw}". Closest column: "${closestCol}".`,
+              ),
               line: rightTok.line,
               col: rightTok.col,
               start: rightTok.start,
               end: rightTok.end,
               fix: {
-                label: `"${closestCol}" olarak düzelt`,
+                label: L(`"${closestCol}" olarak düzelt`, `Fix as "${closestCol}"`),
                 apply: (src) => replaceSpan(src, rightTok.start, rightTok.end, fixedCol),
               },
             })
@@ -1875,7 +2111,7 @@ export function analyzeSql(
 
   // 5. Runtime DB error analyzer (if query just failed against the live server)
   if (runtimeError && runtimeError.trim()) {
-    const rtDiags = analyzeRuntimeError(sql, engine, schema, runtimeError)
+    const rtDiags = analyzeRuntimeError(sql, engine, schema, runtimeError, lang)
     for (const rd of rtDiags) {
       push({ ...rd, fromRuntime: true })
     }
@@ -1889,7 +2125,9 @@ function analyzeRuntimeError(
   engine: SqlEngine,
   schema: SqlSchemaContext,
   err: string,
+  lang: AssistantLang = 'tr',
 ): Omit<SqlDiagnostic, 'id'>[] {
+  const L = (tr: string, en: string) => (lang === 'en' ? en : tr)
   const out: Omit<SqlDiagnostic, 'id'>[] = []
 
   // Missing relation / table across PG, MySQL, SQLite, MSSQL, ClickHouse
@@ -1913,11 +2151,23 @@ function analyzeRuntimeError(
       severity: 'error',
       code: 'RUNTIME_MISSING_TABLE',
       title: closest
-        ? `Sunucu Hatası: "${badRaw}" tablosu yok → "${closest}" olabilir mi?`
-        : `Sunucu Hatası: "${badRaw}" tablosu bulunamadı`,
+        ? L(
+            `Sunucu Hatası: "${badRaw}" tablosu yok → "${closest}" olabilir mi?`,
+            `Server Error: table "${badRaw}" does not exist → did you mean "${closest}"?`,
+          )
+        : L(
+            `Sunucu Hatası: "${badRaw}" tablosu bulunamadı`,
+            `Server Error: table "${badRaw}" not found`,
+          ),
       message: closest
-        ? `Veritabanı "${badRaw}" tablosunu bulamadı. Mevcut tablolardan en yakın eşleşme "${closest}".`
-        : `Veritabanında "${badRaw}" adında bir tablo bulunamadı. Tablo adını ve aktif şemayı kontrol edin.`,
+        ? L(
+            `Veritabanı "${badRaw}" tablosunu bulamadı. Mevcut tablolardan en yakın eşleşme "${closest}".`,
+            `The database could not find table "${badRaw}". Closest existing match: "${closest}".`,
+          )
+        : L(
+            `Veritabanında "${badRaw}" adında bir tablo bulunamadı. Tablo adını ve aktif şemayı kontrol edin.`,
+            `No table named "${badRaw}" was found in the database. Check the table name and active schema.`,
+          ),
       line: pos.line,
       col: pos.col,
       start: Math.max(0, idx),
@@ -1925,7 +2175,10 @@ function analyzeRuntimeError(
       fix:
         closest && idx >= 0
           ? {
-              label: `"${badRaw}" → "${closest}" olarak düzelt`,
+              label: L(
+                `"${badRaw}" → "${closest}" olarak düzelt`,
+                `Fix "${badRaw}" → "${closest}"`,
+              ),
               apply: (src) => {
                 const escaped = badRaw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
                 return src.replace(new RegExp(`\\b${escaped}\\b`, 'gi'), quoteIdentForEngine(engine, closest))
@@ -1955,11 +2208,23 @@ function analyzeRuntimeError(
       severity: 'error',
       code: 'RUNTIME_MISSING_COLUMN',
       title: closest
-        ? `Sunucu Hatası: "${badCol}" sütunu yok → "${closest}" olabilir mi?`
-        : `Sunucu Hatası: "${badCol}" sütunu bulunamadı`,
+        ? L(
+            `Sunucu Hatası: "${badCol}" sütunu yok → "${closest}" olabilir mi?`,
+            `Server Error: column "${badCol}" does not exist → did you mean "${closest}"?`,
+          )
+        : L(
+            `Sunucu Hatası: "${badCol}" sütunu bulunamadı`,
+            `Server Error: column "${badCol}" not found`,
+          ),
       message: closest
-        ? `"${badCol}" sütunu bulunamadı. En yakın sütun adı: "${closest}".`
-        : `"${badCol}" sütunu seçili tabloda bulunamadı. Sağdaki Şema & Yardım panelinden geçerli sütunları görebilirsiniz.`,
+        ? L(
+            `"${badCol}" sütunu bulunamadı. En yakın sütun adı: "${closest}".`,
+            `Column "${badCol}" was not found. Closest column name: "${closest}".`,
+          )
+        : L(
+            `"${badCol}" sütunu seçili tabloda bulunamadı. Sağdaki Şema & Yardım panelinden geçerli sütunları görebilirsiniz.`,
+            `Column "${badCol}" was not found in the selected table. Check the Schema & Help panel on the right for valid columns.`,
+          ),
       line: pos.line,
       col: pos.col,
       start: Math.max(0, idx),
@@ -1967,7 +2232,10 @@ function analyzeRuntimeError(
       fix:
         closest && idx >= 0
           ? {
-              label: `"${badCol}" → "${closest}" olarak düzelt`,
+              label: L(
+                `"${badCol}" → "${closest}" olarak düzelt`,
+                `Fix "${badCol}" → "${closest}"`,
+              ),
               apply: (src) => {
                 const escaped = badCol.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
                 return src.replace(new RegExp(`\\b${escaped}\\b`, 'gi'), quoteIdentForEngine(engine, closest))
@@ -1992,10 +2260,19 @@ function analyzeRuntimeError(
     out.push({
       severity: 'error',
       code: 'RUNTIME_SYNTAX',
-      title: `Sözdizimi Hatası: "${nearToken}" yakınında (Satır ${pos.line})`,
+      title: L(
+        `Sözdizimi Hatası: "${nearToken}" yakınında (Satır ${pos.line})`,
+        `Syntax Error: near "${nearToken}" (Line ${pos.line})`,
+      ),
       message: typoFix
-        ? `"${nearToken}" ifadesinde yazım hatası var; "${typoFix}" olarak düzeltilebilir.`
-        : `Veritabanı sunucusu "${nearToken}" ifadesi civarında sözdizimi hatası bildirdi. Eksik virgül, parantez veya motor sözdizimini kontrol edin.`,
+        ? L(
+            `"${nearToken}" ifadesinde yazım hatası var; "${typoFix}" olarak düzeltilebilir.`,
+            `"${nearToken}" has a typo and can be corrected to "${typoFix}".`,
+          )
+        : L(
+            `Veritabanı sunucusu "${nearToken}" ifadesi civarında sözdizimi hatası bildirdi. Eksik virgül, parantez veya motor sözdizimini kontrol edin.`,
+            `The database server reported a syntax error near "${nearToken}". Check for missing commas, parentheses, or dialect-specific syntax.`,
+          ),
       line: pos.line,
       col: pos.col,
       start: Math.max(0, idx),
@@ -2003,7 +2280,10 @@ function analyzeRuntimeError(
       fix:
         typoFix && idx >= 0
           ? {
-              label: `"${nearToken}" → "${typoFix}" olarak düzelt`,
+              label: L(
+                `"${nearToken}" → "${typoFix}" olarak düzelt`,
+                `Fix "${nearToken}" → "${typoFix}"`,
+              ),
               apply: (src) => replaceSpan(src, idx, idx + nearToken.length, typoFix),
             }
           : undefined,
@@ -2019,13 +2299,14 @@ export function applyAllSafeFixes(
   engine: SqlEngine,
   schema: SqlSchemaContext,
   runtimeError?: string | null,
+  lang: AssistantLang = 'tr',
 ): { sql: string; fixedCount: number; appliedTitles: string[] } {
   let current = sql
   const appliedTitles: string[] = []
   const skipCodes = new Set(['MISSING_WHERE'])
 
   for (let step = 0; step < 15; step++) {
-    const diags = analyzeSql(current, engine, schema, step === 0 ? runtimeError : null)
+    const diags = analyzeSql(current, engine, schema, step === 0 ? runtimeError : null, lang)
     const candidate = diags.find((d) => d.fix && !skipCodes.has(d.code))
     if (!candidate || !candidate.fix) break
     const next = candidate.fix.apply(current)
@@ -2044,7 +2325,9 @@ export function getSqlCompletions(
   engine: SqlEngine,
   schema: SqlSchemaContext,
   forceOpen = false,
+  lang: AssistantLang = 'tr',
 ): { items: SqlCompletionItem[]; replaceStart: number; replaceEnd: number } {
+  const L = (tr: string, en: string) => (lang === 'en' ? en : tr)
   const before = sql.slice(0, cursorPos)
   const wordMatch = before.match(/([A-Za-z0-9_$\u00C0-\u024F]*)$/)
   const prefix = wordMatch ? wordMatch[1] : ''
@@ -2088,7 +2371,7 @@ export function getSqlCompletions(
           label: t.name,
           insertText: quoteIdentForEngine(engine, t.name),
           kind: 'table',
-          detail: `${t.table_type} • ~${t.estimated_rows} satır`,
+          detail: `${t.table_type} • ~${t.estimated_rows} ${L('satır', 'rows')}`,
           documentation: `${t.schema}.${t.name} (${t.size_pretty})`,
         })
       }
@@ -2131,7 +2414,7 @@ export function getSqlCompletions(
           label: t.name,
           insertText: qualifyTableForEngine(engine, t),
           kind: 'table',
-          detail: `${t.schema} • ~${t.estimated_rows} satır`,
+          detail: `${t.schema} • ~${t.estimated_rows} ${L('satır', 'rows')}`,
           documentation: `${t.table_type} (${t.size_pretty})`,
         })
       }
@@ -2161,70 +2444,94 @@ export function getSqlCompletions(
   // 3. Engine-adapted snippets
   const snippets: SqlCompletionItem[] = [
     {
-      label: 'sel (SELECT şablonu)',
+      label: L('sel (SELECT şablonu)', 'sel (SELECT template)'),
       insertText:
         engine === 'mssql'
-          ? 'SELECT TOP 100 *\nFROM tablo_adi\nWHERE 1 = 1;'
-          : 'SELECT *\nFROM tablo_adi\nWHERE 1 = 1\nLIMIT 100;',
+          ? L('SELECT TOP 100 *\nFROM tablo_adi\nWHERE 1 = 1;', 'SELECT TOP 100 *\nFROM table_name\nWHERE 1 = 1;')
+          : L('SELECT *\nFROM tablo_adi\nWHERE 1 = 1\nLIMIT 100;', 'SELECT *\nFROM table_name\nWHERE 1 = 1\nLIMIT 100;'),
       kind: 'snippet',
-      detail: `${engine.toUpperCase()} SELECT şablonu`,
+      detail: L(`${engine.toUpperCase()} SELECT şablonu`, `${engine.toUpperCase()} SELECT template`),
     },
     {
-      label: 'ins (INSERT şablonu)',
-      insertText: "INSERT INTO tablo_adi (sutun1, sutun2)\nVALUES ('deger1', 'deger2');",
+      label: L('ins (INSERT şablonu)', 'ins (INSERT template)'),
+      insertText: L(
+        "INSERT INTO tablo_adi (sutun1, sutun2)\nVALUES ('deger1', 'deger2');",
+        "INSERT INTO table_name (column1, column2)\nVALUES ('value1', 'value2');",
+      ),
       kind: 'snippet',
-      detail: 'INSERT INTO şablonu',
+      detail: L('INSERT INTO şablonu', 'INSERT INTO template'),
     },
     {
-      label: 'upd (UPDATE şablonu)',
+      label: L('upd (UPDATE şablonu)', 'upd (UPDATE template)'),
       insertText:
         engine === 'clickhouse'
-          ? "ALTER TABLE tablo_adi\nUPDATE sutun1 = 'yeni_deger'\nWHERE id = 1;"
-          : "UPDATE tablo_adi\nSET sutun1 = 'yeni_deger'\nWHERE id = 1;",
+          ? L("ALTER TABLE tablo_adi\nUPDATE sutun1 = 'yeni_deger'\nWHERE id = 1;", "ALTER TABLE table_name\nUPDATE column1 = 'new_value'\nWHERE id = 1;")
+          : L("UPDATE tablo_adi\nSET sutun1 = 'yeni_deger'\nWHERE id = 1;", "UPDATE table_name\nSET column1 = 'new_value'\nWHERE id = 1;"),
       kind: 'snippet',
-      detail: 'UPDATE şablonu',
+      detail: L('UPDATE şablonu', 'UPDATE template'),
     },
     {
-      label: 'del (DELETE şablonu)',
+      label: L('del (DELETE şablonu)', 'del (DELETE template)'),
       insertText:
         engine === 'clickhouse'
-          ? 'ALTER TABLE tablo_adi\nDELETE WHERE id = 1;'
-          : 'DELETE FROM tablo_adi\nWHERE id = 1;',
+          ? L('ALTER TABLE tablo_adi\nDELETE WHERE id = 1;', 'ALTER TABLE table_name\nDELETE WHERE id = 1;')
+          : L('DELETE FROM tablo_adi\nWHERE id = 1;', 'DELETE FROM table_name\nWHERE id = 1;'),
       kind: 'snippet',
-      detail: 'DELETE şablonu',
+      detail: L('DELETE şablonu', 'DELETE template'),
     },
     {
-      label: 'join (INNER JOIN şablonu)',
-      insertText: 'INNER JOIN diger_tablo dt ON dt.id = t.diger_id',
+      label: L('join (INNER JOIN şablonu)', 'join (INNER JOIN template)'),
+      insertText: L('INNER JOIN diger_tablo dt ON dt.id = t.diger_id', 'INNER JOIN other_table ot ON ot.id = t.other_id'),
       kind: 'snippet',
-      detail: 'JOIN bağlantısı',
+      detail: L('JOIN bağlantısı', 'JOIN clause'),
     },
     {
       label: 'grp (GROUP BY & COUNT)',
-      insertText: 'SELECT kategori, COUNT(*) AS adet\nFROM tablo_adi\nGROUP BY kategori\nORDER BY adet DESC;',
+      insertText: L(
+        'SELECT kategori, COUNT(*) AS adet\nFROM tablo_adi\nGROUP BY kategori\nORDER BY adet DESC;',
+        'SELECT category, COUNT(*) AS cnt\nFROM table_name\nGROUP BY category\nORDER BY cnt DESC;',
+      ),
       kind: 'snippet',
-      detail: 'Gruplama & sayım şablonu',
+      detail: L('Gruplama & sayım şablonu', 'Grouping & count template'),
     },
     {
-      label: 'cte (WITH CTE şablonu)',
-      insertText: 'WITH gecici AS (\n  SELECT *\n  FROM tablo_adi\n)\nSELECT * FROM gecici;',
+      label: L('cte (WITH CTE şablonu)', 'cte (WITH CTE template)'),
+      insertText: L(
+        'WITH gecici AS (\n  SELECT *\n  FROM tablo_adi\n)\nSELECT * FROM gecici;',
+        'WITH temp AS (\n  SELECT *\n  FROM table_name\n)\nSELECT * FROM temp;',
+      ),
       kind: 'snippet',
       detail: 'Common Table Expression',
     },
     {
-      label: 'crt (CREATE TABLE şablonu)',
+      label: L('crt (CREATE TABLE şablonu)', 'crt (CREATE TABLE template)'),
       insertText:
         engine === 'mssql'
-          ? 'CREATE TABLE dbo.yeni_tablo (\n  id INT IDENTITY(1,1) PRIMARY KEY,\n  ad NVARCHAR(255) NOT NULL,\n  olusturma DATETIME2 DEFAULT GETDATE()\n);'
+          ? L(
+              'CREATE TABLE dbo.yeni_tablo (\n  id INT IDENTITY(1,1) PRIMARY KEY,\n  ad NVARCHAR(255) NOT NULL,\n  olusturma DATETIME2 DEFAULT GETDATE()\n);',
+              'CREATE TABLE dbo.new_table (\n  id INT IDENTITY(1,1) PRIMARY KEY,\n  name NVARCHAR(255) NOT NULL,\n  created_at DATETIME2 DEFAULT GETDATE()\n);',
+            )
           : engine === 'mysql' || engine === 'mariadb'
-            ? 'CREATE TABLE IF NOT EXISTS `yeni_tablo` (\n  `id` INT AUTO_INCREMENT PRIMARY KEY,\n  `ad` VARCHAR(255) NOT NULL,\n  `olusturma` DATETIME DEFAULT CURRENT_TIMESTAMP\n);'
+            ? L(
+                'CREATE TABLE IF NOT EXISTS `yeni_tablo` (\n  `id` INT AUTO_INCREMENT PRIMARY KEY,\n  `ad` VARCHAR(255) NOT NULL,\n  `olusturma` DATETIME DEFAULT CURRENT_TIMESTAMP\n);',
+                'CREATE TABLE IF NOT EXISTS `new_table` (\n  `id` INT AUTO_INCREMENT PRIMARY KEY,\n  `name` VARCHAR(255) NOT NULL,\n  `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP\n);',
+              )
             : engine === 'sqlite'
-              ? 'CREATE TABLE IF NOT EXISTS yeni_tablo (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  ad TEXT NOT NULL,\n  olusturma DATETIME DEFAULT CURRENT_TIMESTAMP\n);'
+              ? L(
+                  'CREATE TABLE IF NOT EXISTS yeni_tablo (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  ad TEXT NOT NULL,\n  olusturma DATETIME DEFAULT CURRENT_TIMESTAMP\n);',
+                  'CREATE TABLE IF NOT EXISTS new_table (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  name TEXT NOT NULL,\n  created_at DATETIME DEFAULT CURRENT_TIMESTAMP\n);',
+                )
               : engine === 'clickhouse'
-                ? 'CREATE TABLE IF NOT EXISTS yeni_tablo (\n  id UInt64,\n  ad String,\n  olusturma DateTime DEFAULT now()\n) ENGINE = MergeTree() ORDER BY id;'
-                : 'CREATE TABLE IF NOT EXISTS public.yeni_tablo (\n  id SERIAL PRIMARY KEY,\n  ad TEXT NOT NULL,\n  olusturma TIMESTAMPTZ DEFAULT NOW()\n);',
+                ? L(
+                    'CREATE TABLE IF NOT EXISTS yeni_tablo (\n  id UInt64,\n  ad String,\n  olusturma DateTime DEFAULT now()\n) ENGINE = MergeTree() ORDER BY id;',
+                    'CREATE TABLE IF NOT EXISTS new_table (\n  id UInt64,\n  name String,\n  created_at DateTime DEFAULT now()\n) ENGINE = MergeTree() ORDER BY id;',
+                  )
+                : L(
+                    'CREATE TABLE IF NOT EXISTS public.yeni_tablo (\n  id SERIAL PRIMARY KEY,\n  ad TEXT NOT NULL,\n  olusturma TIMESTAMPTZ DEFAULT NOW()\n);',
+                    'CREATE TABLE IF NOT EXISTS public.new_table (\n  id SERIAL PRIMARY KEY,\n  name TEXT NOT NULL,\n  created_at TIMESTAMPTZ DEFAULT NOW()\n);',
+                  ),
       kind: 'snippet',
-      detail: `${engine.toUpperCase()} tablo oluşturma`,
+      detail: L(`${engine.toUpperCase()} tablo oluşturma`, `${engine.toUpperCase()} create table`),
     },
   ]
 
@@ -2233,7 +2540,7 @@ export function getSqlCompletions(
   } else if (isTypeContext) {
     for (const dt of ENGINE_TYPES[engine] || []) {
       if (matchesPrefix(dt)) {
-        addItem({ label: dt, insertText: dt, kind: 'type', detail: `${engine.toUpperCase()} veri tipi` })
+        addItem({ label: dt, insertText: dt, kind: 'type', detail: `${engine.toUpperCase()} ${L('veri tipi', 'data type')}` })
       }
     }
   } else if (isColumnContext) {
@@ -2244,7 +2551,7 @@ export function getSqlCompletions(
           label: fn.sig,
           insertText: `${fn.name}()`,
           kind: 'function',
-          detail: fn.desc,
+          detail: L(fn.desc, fn.descEn),
           cursorBack: 1,
         })
       }
@@ -2261,7 +2568,7 @@ export function getSqlCompletions(
   const kwPool = [...(ENGINE_KEYWORDS[engine] || []), ...COMMON_KEYWORDS]
   for (const kw of kwPool) {
     if (matchesPrefix(kw)) {
-      addItem({ label: kw, insertText: kw, kind: 'keyword', detail: 'SQL anahtar kelimesi' })
+      addItem({ label: kw, insertText: kw, kind: 'keyword', detail: L('SQL anahtar kelimesi', 'SQL keyword') })
     }
   }
 
@@ -2271,7 +2578,7 @@ export function getSqlCompletions(
         label: fn.sig,
         insertText: `${fn.name}()`,
         kind: 'function',
-        detail: fn.desc,
+        detail: L(fn.desc, fn.descEn),
         cursorBack: 1,
       })
     }
@@ -2279,7 +2586,7 @@ export function getSqlCompletions(
 
   for (const dt of ENGINE_TYPES[engine] || []) {
     if (matchesPrefix(dt)) {
-      addItem({ label: dt, insertText: dt, kind: 'type', detail: `${engine.toUpperCase()} veri tipi` })
+      addItem({ label: dt, insertText: dt, kind: 'type', detail: `${engine.toUpperCase()} ${L('veri tipi', 'data type')}` })
     }
   }
 

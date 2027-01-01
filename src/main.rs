@@ -1,5 +1,7 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
+#[macro_use]
+mod i18n;
 mod cmd_util;
 mod db;
 mod installer;
@@ -137,6 +139,14 @@ async fn security_guard_middleware(
     req: Request,
     next: Next,
 ) -> Response {
+    if let Some(l) = req
+        .headers()
+        .get("x-filli-lang")
+        .and_then(|v| v.to_str().ok())
+    {
+        i18n::set_lang(l);
+    }
+
     let host_ok = req
         .headers()
         .get(header::HOST)
@@ -146,7 +156,10 @@ async fn security_guard_middleware(
     if !host_ok {
         return api_error(
             StatusCode::FORBIDDEN,
-            "Geçersiz Host başlığı reddedildi.",
+            tr!(
+                "Geçersiz Host başlığı reddedildi.",
+                "Invalid Host header rejected."
+            ),
         );
     }
 
@@ -158,7 +171,10 @@ async fn security_guard_middleware(
         if !is_allowed_origin(origin, state.allowed_port) {
             return api_error(
                 StatusCode::FORBIDDEN,
-                "Farklı kaynaklı (Cross-Origin) istek engellendi.",
+                tr!(
+                    "Farklı kaynaklı (Cross-Origin) istek engellendi.",
+                    "Cross-origin request blocked."
+                ),
             );
         }
     }
@@ -171,7 +187,7 @@ async fn security_guard_middleware(
         if sec_fetch_site.eq_ignore_ascii_case("cross-site") {
             return api_error(
                 StatusCode::FORBIDDEN,
-                "Cross-site istek engellendi.",
+                tr!("Cross-site istek engellendi.", "Cross-site request blocked."),
             );
         }
     }
@@ -196,7 +212,10 @@ async fn security_guard_middleware(
         if !authorized {
             return api_error(
                 StatusCode::UNAUTHORIZED,
-                "Yetkisiz yerel API isteği. Lütfen Filli arayüzünden tekrar açın.",
+                tr!(
+                    "Yetkisiz yerel API isteği. Lütfen Filli arayüzünden tekrar açın.",
+                    "Unauthorized local API request. Please reopen it from the Filli interface."
+                ),
             );
         }
     }
@@ -229,7 +248,10 @@ fn api_error(status: StatusCode, msg: impl Into<String>) -> Response {
 fn no_conn() -> Response {
     api_error(
         StatusCode::BAD_REQUEST,
-        "Aktif bir SQL veritabanı bağlantısı yok. Önce bir sunucuya veya veritabanına bağlanın.",
+        tr!(
+            "Aktif bir SQL veritabanı bağlantısı yok. Önce bir sunucuya veya veritabanına bağlanın.",
+            "No active SQL database connection. Connect to a server or database first."
+        ),
     )
 }
 
@@ -288,7 +310,14 @@ async fn static_handler(State(state): State<AppState>, uri: Uri) -> impl IntoRes
         return serve_index_with_token(&index.data, &state.session_token);
     }
 
-    (StatusCode::NOT_FOUND, "Filli arayüz dosyaları bulunamadı.").into_response()
+    (
+        StatusCode::NOT_FOUND,
+        tr!(
+            "Filli arayüz dosyaları bulunamadı.",
+            "Filli UI assets not found."
+        ),
+    )
+        .into_response()
 }
 
 async fn get_health() -> impl IntoResponse {
@@ -560,7 +589,7 @@ async fn create_database_handler(
         Ok(sql) => Json(json!({
             "ok": true,
             "sql": sql,
-            "message": format!("'{}' veritabanı oluşturuldu.", req.name.trim())
+            "message": tr!("'{}' veritabanı oluşturuldu.", "Database '{}' created.", req.name.trim())
         }))
         .into_response(),
         Err(e) => api_error(StatusCode::BAD_REQUEST, e.to_string()),
@@ -578,14 +607,17 @@ async fn rename_database_handler(
     if c.database == req.old_name.trim() && c.driver.engine() != SqlEngine::Sqlite {
         return api_error(
             StatusCode::BAD_REQUEST,
-            "Aktif bağlı olduğunuz veritabanının adını değiştirmek için önce başka bir veritabanına (örn. postgres / mysql / master) geçiş yapın.",
+            tr!(
+                "Aktif bağlı olduğunuz veritabanının adını değiştirmek için önce başka bir veritabanına (örn. postgres / mysql / master) geçiş yapın.",
+                "To rename the currently connected database, switch to another database first (e.g., postgres / mysql / master)."
+            ),
         );
     }
     match db::rename_database(&c.driver, &req).await {
         Ok(sql) => Json(json!({
             "ok": true,
             "sql": sql,
-            "message": format!("Veritabanı '{}' -> '{}' olarak yeniden adlandırıldı.", req.old_name.trim(), req.new_name.trim())
+            "message": tr!("Veritabanı '{}' -> '{}' olarak yeniden adlandırıldı.", "Database renamed '{}' -> '{}'.", req.old_name.trim(), req.new_name.trim())
         }))
         .into_response(),
         Err(e) => api_error(StatusCode::BAD_REQUEST, e.to_string()),
@@ -603,14 +635,17 @@ async fn drop_database_handler(
     if c.database == req.name.trim() && c.driver.engine() != SqlEngine::Sqlite {
         return api_error(
             StatusCode::BAD_REQUEST,
-            "Şu anda bağlı olduğunuz veritabanını silemezsiniz. Önce başka bir veritabanına geçiş yapın.",
+            tr!(
+                "Şu anda bağlı olduğunuz veritabanını silemezsiniz. Önce başka bir veritabanına geçiş yapın.",
+                "You cannot drop the currently connected database. Switch to another database first."
+            ),
         );
     }
     match db::drop_database(&c.driver, &req).await {
         Ok(sql) => Json(json!({
             "ok": true,
             "sql": sql,
-            "message": format!("'{}' veritabanı silindi.", req.name.trim())
+            "message": tr!("'{}' veritabanı silindi.", "Database '{}' dropped.", req.name.trim())
         }))
         .into_response(),
         Err(e) => api_error(StatusCode::BAD_REQUEST, e.to_string()),
@@ -718,7 +753,7 @@ async fn create_table_handler(
         Ok(sql) => Json(json!({
             "ok": true,
             "sql": sql,
-            "message": format!("'{}' tablosu oluşturuldu.", req.table_name)
+            "message": tr!("'{}' tablosu oluşturuldu.", "Table '{}' created.", req.table_name)
         }))
         .into_response(),
         Err(e) => api_error(StatusCode::BAD_REQUEST, e.to_string()),
@@ -737,7 +772,7 @@ async fn duplicate_table_handler(
         Ok(sql) => Json(json!({
             "ok": true,
             "sql": sql,
-            "message": format!("Tablo '{}' olarak kopyalandı.", req.new_name)
+            "message": tr!("Tablo '{}' olarak kopyalandı.", "Table duplicated as '{}'.", req.new_name)
         }))
         .into_response(),
         Err(e) => api_error(StatusCode::BAD_REQUEST, e.to_string()),
@@ -756,7 +791,7 @@ async fn add_column_handler(
         Ok(sql) => Json(json!({
             "ok": true,
             "sql": sql,
-            "message": format!("'{}' sütunu eklendi.", req.column.name)
+            "message": tr!("'{}' sütunu eklendi.", "Column '{}' added.", req.column.name)
         }))
         .into_response(),
         Err(e) => api_error(StatusCode::BAD_REQUEST, e.to_string()),
@@ -775,7 +810,7 @@ async fn drop_column_handler(
         Ok(sql) => Json(json!({
             "ok": true,
             "sql": sql,
-            "message": format!("'{}' sütunu silindi.", req.column_name)
+            "message": tr!("'{}' sütunu silindi.", "Column '{}' dropped.", req.column_name)
         }))
         .into_response(),
         Err(e) => api_error(StatusCode::BAD_REQUEST, e.to_string()),
@@ -794,7 +829,7 @@ async fn drop_table_handler(
         Ok(sql) => Json(json!({
             "ok": true,
             "sql": sql,
-            "message": format!("'{}' tablosu silindi.", req.table)
+            "message": tr!("'{}' tablosu silindi.", "Table '{}' dropped.", req.table)
         }))
         .into_response(),
         Err(e) => api_error(StatusCode::BAD_REQUEST, e.to_string()),
@@ -813,7 +848,7 @@ async fn truncate_table_handler(
         Ok(sql) => Json(json!({
             "ok": true,
             "sql": sql,
-            "message": format!("'{}' tablosu boşaltıldı.", req.table)
+            "message": tr!("'{}' tablosu boşaltıldı.", "Table '{}' truncated.", req.table)
         }))
         .into_response(),
         Err(e) => api_error(StatusCode::BAD_REQUEST, e.to_string()),
@@ -832,7 +867,7 @@ async fn rename_table_handler(
         Ok(sql) => Json(json!({
             "ok": true,
             "sql": sql,
-            "message": format!("Tablo '{}' olarak yeniden adlandırıldı.", req.new_name)
+            "message": tr!("Tablo '{}' olarak yeniden adlandırıldı.", "Table renamed to '{}'.", req.new_name)
         }))
         .into_response(),
         Err(e) => api_error(StatusCode::BAD_REQUEST, e.to_string()),
@@ -925,6 +960,9 @@ async fn get_settings_handler() -> impl IntoResponse {
 }
 
 async fn save_settings_handler(Json(settings): Json<AppSettings>) -> Response {
+    if settings.language == "tr" || settings.language == "en" {
+        i18n::set_lang(&settings.language);
+    }
     match storage::save_settings(&settings) {
         Ok(_) => Json(settings).into_response(),
         Err(e) => api_error(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()),
@@ -991,7 +1029,10 @@ async fn get_install_job_handler(
     let guard = state.install_jobs.lock().await;
     match guard.get(&id) {
         Some(job) => Json(job.clone()).into_response(),
-        None => api_error(StatusCode::NOT_FOUND, "Kurulum görevi bulunamadı."),
+        None => api_error(
+            StatusCode::NOT_FOUND,
+            tr!("Kurulum görevi bulunamadı.", "Install job not found."),
+        ),
     }
 }
 
@@ -1067,7 +1108,8 @@ async fn main() -> anyhow::Result<()> {
     }
 
     // Initialize `fili_data` folder & store on startup
-    let _ = storage::load_store();
+    let startup_store = storage::load_store();
+    i18n::set_lang(&startup_store.settings.language);
 
     // Single-instance reuse: if Filli is already running on default port, just focus/open a window and exit
     if !no_open && !explicit_port && check_already_running(preferred_port).await {

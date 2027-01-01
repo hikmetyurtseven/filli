@@ -45,7 +45,15 @@ async fn run_raw(params: &ConnectionTestRequest, sql: &str) -> Result<String> {
     let status = resp.status();
     let text = resp.text().await?;
     if !status.is_success() {
-        return Err(anyhow!("ClickHouse Hatası ({}): {}", status, text.trim()));
+        return Err(anyhow!(
+            "{}",
+            tr!(
+                "ClickHouse Hatası ({}): {}",
+                "ClickHouse Error ({}): {}",
+                status,
+                text.trim()
+            )
+        ));
     }
     Ok(text)
 }
@@ -54,7 +62,7 @@ async fn query_json(params: &ConnectionTestRequest, sql: &str) -> Result<Value> 
     let full = format!("{}\nFORMAT JSON", sql.trim().trim_end_matches(';'));
     let raw = run_raw(params, &full).await?;
     let val: Value = serde_json::from_str(&raw)
-        .map_err(|e| anyhow!("ClickHouse JSON yanıtı çözümlenemedi: {}", e))?;
+        .map_err(|e| anyhow!("{}", tr!("ClickHouse JSON yanıtı çözümlenemedi: {}", "Failed to parse ClickHouse JSON response: {}", e)))?;
     Ok(val)
 }
 
@@ -73,7 +81,10 @@ pub async fn test_connection(params: &ConnectionTestRequest) -> ConnectionTestRe
                 .and_then(|a| a.first());
             ConnectionTestResponse {
                 ok: true,
-                message: "ClickHouse bağlantısı başarılı!".to_string(),
+                message: tr!(
+                    "ClickHouse bağlantısı başarılı!",
+                    "ClickHouse connection successful!"
+                ),
                 version: first
                     .and_then(|r| r.get("ver"))
                     .and_then(|x| x.as_str())
@@ -388,7 +399,7 @@ pub async fn apply_changes(
             affected_rows: 0,
             executed_sql: statements,
             execution_ms: start.elapsed().as_millis() as u64,
-            message: "SQL önizlemesi hazırlandı.".to_string(),
+            message: tr!("SQL önizlemesi hazırlandı.", "SQL preview prepared."),
         });
     }
 
@@ -401,7 +412,10 @@ pub async fn apply_changes(
         affected_rows: statements.len() as u64,
         executed_sql: statements,
         execution_ms: start.elapsed().as_millis() as u64,
-        message: "Değişiklikler ClickHouse sunucusuna uygulandı.".to_string(),
+        message: tr!(
+            "Değişiklikler ClickHouse sunucusuna uygulandı.",
+            "Changes applied to ClickHouse server."
+        ),
     })
 }
 
@@ -424,7 +438,10 @@ pub async fn execute_sql(
             ok: false,
             results: vec![],
             execution_ms: 0,
-            error: Some("Çalıştırılacak SQL sorgusu boş.".to_string()),
+            error: Some(tr!(
+                "Çalıştırılacak SQL sorgusu boş.",
+                "SQL query to execute is empty."
+            )),
         };
     }
 
@@ -476,7 +493,7 @@ pub async fn execute_sql(
                         columns: cols,
                         rows,
                         row_count: total,
-                        command_tag: format!("{} satır", total),
+                        command_tag: tr!("{} satır", "{} rows", total),
                         truncated,
                     });
                 }
@@ -496,7 +513,7 @@ pub async fn execute_sql(
                     columns: vec![],
                     rows: vec![],
                     row_count: 0,
-                    command_tag: "Tamamlandı".to_string(),
+                    command_tag: tr!("Tamamlandı", "Completed"),
                     truncated: false,
                 }),
                 Err(e) => {

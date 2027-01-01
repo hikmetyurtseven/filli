@@ -24,8 +24,18 @@
     --border: 214.3 31.8% 91.4%;
     --input: 214.3 31.8% 91.4%;
     --ring: 221.2 83.2% 53.3%;
-    --radius: 0.5rem;
+    --radius: 0.85rem;
     --ui-font-size: 14px;
+    --ui-font: "Inter Variable", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --sql-keyword: #569cd6;
+    --sql-function: #dcdcaa;
+    --sql-type: #4ec9b0;
+    --sql-string: #ce9178;
+    --sql-number: #b5cea8;
+    --sql-comment: #6a9955;
+    --sql-operator: #d4d4d4;
+    --sql-identifier: #9cdcfe;
+    --sql-punctuation: #d4d4d4;
     --code-font: "JetBrains Mono", "Cascadia Code", "Fira Code", Consolas, monospace;
   }
 
@@ -277,11 +287,11 @@
     font-size: var(--ui-font-size, 14px);
   }
   * {
-    @apply border-border;
+    border-color: hsl(var(--border) / 0.7);
   }
   body {
     @apply bg-background text-foreground antialiased select-none;
-    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: var(--ui-font);
   }
   input, textarea, pre, code, td, th {
     user-select: text;
@@ -289,18 +299,21 @@
 }
 
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 10px;
+  height: 10px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: hsl(var(--border));
+  background: hsl(var(--muted-foreground) / 0.28);
   border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
 }
 ::-webkit-scrollbar-thumb:hover {
   background: hsl(var(--muted-foreground) / 0.5);
+  background-clip: content-box;
 }
 
 .font-mono-code {
@@ -338,4 +351,231 @@
 
 .animate-dot-blink {
   animation: dot-blink 1s ease-in-out infinite;
+}
+
+
+/* ------------------------------------------------------------------ */
+/* Softer surfaces (all themes)                                        */
+/* ------------------------------------------------------------------ */
+button,
+input,
+select,
+textarea,
+[role='button'] {
+  transition: background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.2s ease,
+    color 0.18s ease, transform 0.12s ease, opacity 0.18s ease;
+}
+button:active:not(:disabled) {
+  transform: scale(0.985);
+}
+[class~='bg-card'] {
+  box-shadow: 0 1px 2px hsl(var(--foreground) / 0.04), 0 8px 22px -12px hsl(var(--foreground) / 0.14);
+}
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  box-shadow: 0 0 0 3px hsl(var(--ring) / 0.18);
+}
+[role='dialog'] {
+  box-shadow: 0 24px 64px -16px rgba(0, 0, 0, 0.45);
+}
+
+/* ------------------------------------------------------------------ */
+/* SQL editor syntax colours (driven by --sql-* variables from Settings) */
+/* ------------------------------------------------------------------ */
+.sql-tok-keyword { color: var(--sql-keyword); }
+.sql-tok-function { color: var(--sql-function); }
+.sql-tok-type { color: var(--sql-type); }
+.sql-tok-string { color: var(--sql-string); }
+.sql-tok-number { color: var(--sql-number); }
+.sql-tok-comment { color: var(--sql-comment); font-style: italic; }
+.sql-tok-operator { color: var(--sql-operator); }
+.sql-tok-identifier { color: var(--sql-identifier); }
+.sql-tok-punctuation { color: var(--sql-punctuation); }
+.sql-tok-plain { color: hsl(var(--foreground)); }
+.sql-squiggle-error {
+  text-decoration: underline wavy hsl(var(--destructive));
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.sql-squiggle-warning {
+  text-decoration: underline wavy #f59e0b;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.sql-editor-textarea {
+  color: transparent;
+  caret-color: hsl(var(--foreground));
+  background: transparent;
+}
+.sql-editor-textarea::selection {
+  background: hsl(var(--primary) / 0.35);
+  color: transparent;
+}
+.sql-editor-textarea::placeholder {
+  color: hsl(var(--muted-foreground) / 0.7);
+}
+.sql-editor-plain {
+  color: hsl(var(--foreground));
+}
+
+/* ------------------------------------------------------------------ */
+/* Liquid Glass themes                                                 */
+/* ------------------------------------------------------------------ */
+@layer base {
+  .theme-liquid-glass {
+    --background: 228 50% 7%;
+    --foreground: 210 40% 98%;
+    --card: 228 40% 14%;
+    --card-foreground: 210 40% 98%;
+    --popover: 228 40% 12%;
+    --popover-foreground: 210 40% 98%;
+    --primary: 217 95% 67%;
+    --primary-foreground: 228 50% 8%;
+    --secondary: 228 30% 24%;
+    --secondary-foreground: 210 40% 98%;
+    --muted: 228 30% 22%;
+    --muted-foreground: 220 22% 76%;
+    --accent: 228 35% 30%;
+    --accent-foreground: 210 40% 98%;
+    --destructive: 0 78% 60%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 220 30% 60%;
+    --input: 220 30% 60%;
+    --ring: 217 95% 67%;
+    --glass-bg:
+      radial-gradient(60rem 40rem at 8% 5%, hsl(262 85% 52% / 0.55), transparent 60%),
+      radial-gradient(50rem 38rem at 95% 10%, hsl(197 95% 48% / 0.45), transparent 58%),
+      radial-gradient(55rem 45rem at 75% 100%, hsl(326 85% 52% / 0.4), transparent 60%),
+      radial-gradient(40rem 30rem at 0% 100%, hsl(160 80% 40% / 0.3), transparent 60%),
+      hsl(228 50% 7%);
+    --glass-surface: rgba(255, 255, 255, 0.07);
+    --glass-surface-strong: rgba(255, 255, 255, 0.12);
+    --glass-border: rgba(255, 255, 255, 0.16);
+    --glass-shadow: 0 10px 34px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    --glass-input: rgba(255, 255, 255, 0.08);
+    --glass-dialog: rgba(22, 26, 56, 0.74);
+  }
+
+  .theme-liquid-glass-light {
+    --background: 220 60% 97%;
+    --foreground: 226 42% 12%;
+    --card: 0 0% 100%;
+    --card-foreground: 226 42% 12%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 226 42% 12%;
+    --primary: 221 83% 53%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 220 40% 92%;
+    --secondary-foreground: 226 42% 12%;
+    --muted: 220 40% 92%;
+    --muted-foreground: 223 18% 38%;
+    --accent: 220 50% 90%;
+    --accent-foreground: 226 42% 12%;
+    --destructive: 0 78% 52%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 220 30% 60%;
+    --input: 220 30% 60%;
+    --ring: 221 83% 53%;
+    --glass-bg:
+      radial-gradient(60rem 40rem at 8% 5%, hsl(262 90% 82% / 0.75), transparent 60%),
+      radial-gradient(50rem 38rem at 95% 10%, hsl(197 95% 76% / 0.75), transparent 58%),
+      radial-gradient(55rem 45rem at 75% 100%, hsl(330 90% 84% / 0.65), transparent 60%),
+      radial-gradient(40rem 30rem at 0% 100%, hsl(160 70% 76% / 0.55), transparent 60%),
+      hsl(220 60% 97%);
+    --glass-surface: rgba(255, 255, 255, 0.55);
+    --glass-surface-strong: rgba(255, 255, 255, 0.75);
+    --glass-border: rgba(255, 255, 255, 0.8);
+    --glass-shadow: 0 10px 34px rgba(60, 72, 160, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    --glass-input: rgba(255, 255, 255, 0.65);
+    --glass-dialog: rgba(255, 255, 255, 0.8);
+  }
+}
+
+@keyframes glass-drift {
+  0% { background-position: 0% 0%; }
+  100% { background-position: 100% 60%; }
+}
+
+.glass-ui body {
+  background: var(--glass-bg);
+  background-size: 140% 140%;
+  background-attachment: fixed;
+  animation: glass-drift 40s ease-in-out infinite alternate;
+}
+@media (prefers-reduced-motion: reduce) {
+  .glass-ui body { animation: none; }
+}
+
+.glass-ui .bg-background,
+.glass-ui #root > div {
+  background-color: transparent !important;
+}
+
+.glass-ui :is(
+  [class~='bg-card'],
+  [class~='bg-card/50'],
+  [class~='bg-card/60'],
+  [class~='bg-card/80'],
+  [class~='bg-popover'],
+  [class~='bg-muted/10'],
+  [class~='bg-muted/15'],
+  [class~='bg-muted/20'],
+  [class~='bg-muted/30'],
+  [class~='bg-muted/40'],
+  [class~='bg-muted/50'],
+  [class~='bg-muted/60']
+) {
+  background-color: var(--glass-surface) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  backdrop-filter: blur(22px) saturate(170%);
+  border-color: var(--glass-border) !important;
+  box-shadow: var(--glass-shadow);
+}
+
+.glass-ui :is([class~='bg-muted'], [class~='bg-secondary'], [class~='bg-accent']) {
+  background-color: var(--glass-surface-strong) !important;
+}
+
+.glass-ui input:not([type='checkbox']):not([type='radio']):not([type='color']),
+.glass-ui select {
+  background-color: var(--glass-input) !important;
+  border-color: var(--glass-border) !important;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+.glass-ui textarea:not(.sql-editor-textarea) {
+  background-color: var(--glass-input) !important;
+  border-color: var(--glass-border) !important;
+}
+
+.glass-ui [role='dialog'] {
+  background: var(--glass-dialog) !important;
+  -webkit-backdrop-filter: blur(34px) saturate(180%);
+  backdrop-filter: blur(34px) saturate(180%);
+  border: 1px solid var(--glass-border) !important;
+  box-shadow: 0 30px 80px -20px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+.glass-ui [class~='bg-primary'] {
+  background-image: linear-gradient(135deg, hsl(var(--primary)), hsl(var(--primary) / 0.72));
+  box-shadow: 0 8px 22px -8px hsl(var(--primary) / 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+.glass-ui * {
+  border-color: var(--glass-border);
+}
+.glass-ui ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.28);
+  background-clip: content-box;
+}
+.glass-ui.theme-liquid-glass-light ::-webkit-scrollbar-thumb {
+  background: rgba(60, 72, 160, 0.3);
+  background-clip: content-box;
+}
+.glass-ui .fixed.z-\[100\] {
+  background: var(--glass-dialog) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(180%);
+  backdrop-filter: blur(30px) saturate(180%);
+  border: 1px solid var(--glass-border) !important;
 }

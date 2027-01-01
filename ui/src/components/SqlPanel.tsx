@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   CheckCircle2,
   Clock,
   Copy,
   Download,
+  FileInput,
   Loader2,
   Play,
   Sparkles,
@@ -16,50 +17,133 @@ import { Badge } from '@/components/ui/badge'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Textarea } from '@/components/ui/textarea'
 import { api, downloadTextFile } from '@/lib/api'
-import type { ActiveSessionInfo, QueryHistoryItem, SqlExecuteResponse } from '@/types'
+import {
+  getEngineMeta,
+  type ActiveSessionInfo,
+  type QueryHistoryItem,
+  type SqlEngine,
+  type SqlExecuteResponse,
+} from '@/types'
+import type { ContextMenuState } from '@/components/ui/context-menu'
 
 interface Props {
   session: ActiveSessionInfo
   history: QueryHistoryItem[]
   autoLimit: boolean
+  externalSql?: string | null
+  onConsumeExternalSql?: () => void
   onRefreshHistory: () => Promise<void>
   onSchemaChanged: () => Promise<void>
   onGoToConnections: () => void
+  onContextMenu: (state: ContextMenuState) => void
   onToast: (title: string, description?: string, variant?: 'default' | 'success' | 'destructive') => void
 }
 
-const TEMPLATES = [
-  {
-    label: 'Tabloları Listele',
-    sql: "SELECT table_schema, table_name, table_type\nFROM information_schema.tables\nWHERE table_schema NOT IN ('pg_catalog', 'information_schema')\nORDER BY table_schema, table_name;",
-  },
-  {
-    label: 'Tablo Boyutları',
-    sql: "SELECT relname AS tablo, pg_size_pretty(pg_total_relation_size(relid)) AS boyut, n_live_tup AS tahmini_satir\nFROM pg_stat_user_tables\nORDER BY pg_total_relation_size(relid) DESC;",
-  },
-  {
-    label: 'Aktif Bağlantılar',
-    sql: "SELECT pid, usename, datname, state, query_start, left(query, 80) AS sorgu\nFROM pg_stat_activity\nWHERE datname = current_database()\nORDER BY query_start DESC NULLS LAST;",
-  },
-  {
-    label: 'Örnek Tablo Oluştur',
-    sql: "CREATE TABLE IF NOT EXISTS public.notlar (\n  id SERIAL PRIMARY KEY,\n  baslik TEXT NOT NULL,\n  icerik TEXT,\n  tamamlandi BOOLEAN DEFAULT FALSE,\n  olusturma_tarihi TIMESTAMPTZ DEFAULT NOW()\n);",
-  },
-]
+function getTemplatesForEngine(engine: SqlEngine) {
+  switch (engine) {
+    case 'sqlite':
+      return [
+        {
+          label: 'Tabloları Listele',
+          sql: "SELECT name, type FROM sqlite_master WHERE type IN ('table', 'view') ORDER BY name;",
+        },
+        {
+          label: 'SQLite Sürümü',
+          sql: 'SELECT sqlite_version() AS surum;',
+        },
+        {
+          label: 'Örnek Tablo Oluştur',
+          sql: 'CREATE TABLE IF NOT EXISTS notlar (\n  id INTEGER PRIMARY KEY AUTOINCREMENT,\n  baslik TEXT NOT NULL,\n  icerik TEXT,\n  olusturma_tarihi DATETIME DEFAULT CURRENT_TIMESTAMP\n);',
+        },
+      ]
+    case 'mysql':
+    case 'mariadb':
+      return [
+        {
+          label: 'Tabloları Listele',
+          sql: 'SHOW FULL TABLES;',
+        },
+        {
+          label: 'Sunucu Süreçleri',
+          sql: 'SHOW PROCESSLIST;',
+        },
+        {
+          label: 'Örnek Tablo Oluştur',
+          sql: 'CREATE TABLE IF NOT EXISTS `notlar` (\n  `id` INT AUTO_INCREMENT PRIMARY KEY,\n  `baslik` VARCHAR(255) NOT NULL,\n  `icerik` TEXT,\n  `olusturma_tarihi` DATETIME DEFAULT CURRENT_TIMESTAMP\n);',
+        },
+      ]
+    case 'mssql':
+      return [
+        {
+          label: 'Tabloları Listele',
+          sql: 'SELECT TABLE_SCHEMA, TABLE_NAME, TABLE_TYPE FROM INFORMATION_SCHEMA.TABLES ORDER BY TABLE_SCHEMA, TABLE_NAME;',
+        },
+        {
+          label: 'Sunucu Sürümü',
+          sql: 'SELECT @@VERSION AS sunucu_surumu, DB_NAME() AS aktif_veritabani;',
+        },
+        {
+          label: 'Örnek Tablo (T-SQL)',
+          sql: "IF OBJECT_ID('dbo.notlar', 'U') IS NULL\nCREATE TABLE dbo.notlar (\n  id INT IDENTITY(1,1) PRIMARY KEY,\n  baslik NVARCHAR(255) NOT NULL,\n  icerik NVARCHAR(MAX),\n  olusturma_tarihi DATETIME2 DEFAULT GETDATE()\n);",
+        },
+      ]
+    case 'clickhouse':
+      return [
+        {
+          label: 'Tabloları Listele',
+          sql: 'SELECT database, name, engine, total_rows FROM system.tables WHERE database = currentDatabase();',
+        },
+        {
+          label: 'Örnek Analitik Tablo',
+          sql: 'CREATE TABLE IF NOT EXISTS olaylar (\n  id UInt64,\n  ad String,\n  zaman DateTime DEFAULT now()\n) ENGINE = MergeTree() ORDER BY id;',
+        },
+      ]
+    default:
+      return [
+        {
+          label: 'Tabloları Listele',
+          sql: "SELECT table_schema, table_name, table_type\nFROM information_schema.tables\nWHERE table_schema NOT IN ('pg_catalog', 'information_schema')\nORDER BY table_schema, table_name;",
+        },
+        {
+          label: 'Tablo Boyutları',
+          sql: 'SELECT relname AS tablo, pg_size_pretty(pg_total_relation_size(relid)) AS boyut, n_live_tup AS tahmini_satir\nFROM pg_stat_user_tables\nORDER BY pg_total_relation_size(relid) DESC;',
+        },
+        {
+          label: 'Örnek Tablo Oluştur',
+          sql: 'CREATE TABLE IF NOT EXISTS public.notlar (\n  id SERIAL PRIMARY KEY,\n  baslik TEXT NOT NULL,\n  icerik TEXT,\n  tamamlandi BOOLEAN DEFAULT FALSE,\n  olusturma_tarihi TIMESTAMPTZ DEFAULT NOW()\n);',
+        },
+      ]
+  }
+}
 
 export default function SqlPanel({
   session,
   history,
   autoLimit,
+  externalSql,
+  onConsumeExternalSql,
   onRefreshHistory,
   onSchemaChanged,
   onGoToConnections,
+  onContextMenu,
   onToast,
 }: Props) {
-  const [sql, setSql] = useState(TEMPLATES[0].sql)
+  const templates = useMemo(() => getTemplatesForEngine(session.engine), [session.engine])
+  const [sql, setSql] = useState(templates[0].sql)
   const [running, setRunning] = useState(false)
   const [result, setResult] = useState<SqlExecuteResponse | null>(null)
   const [showHistory, setShowHistory] = useState(true)
+
+  useEffect(() => {
+    setSql(templates[0].sql)
+  }, [templates])
+
+  useEffect(() => {
+    if (externalSql) {
+      setSql(externalSql)
+      onConsumeExternalSql?.()
+    }
+  }, [externalSql, onConsumeExternalSql])
 
   const handleRun = async (overrideSql?: string) => {
     const text = (overrideSql ?? sql).trim()
@@ -72,7 +156,7 @@ export default function SqlPanel({
       const upper = text.toUpperCase()
       if (
         res.ok &&
-        (upper.includes('CREATE ') || upper.includes('DROP ') || upper.includes('ALTER '))
+        (upper.includes('CREATE ') || upper.includes('DROP ') || upper.includes('ALTER ') || upper.includes('RENAME '))
       ) {
         await onSchemaChanged()
       }
@@ -113,6 +197,41 @@ export default function SqlPanel({
     downloadTextFile('filli-sorgu-sonucu.csv', csv, 'text/csv;charset=utf-8')
   }
 
+  const openHistoryContextMenu = (e: React.MouseEvent, item: QueryHistoryItem) => {
+    e.preventDefault()
+    e.stopPropagation()
+    onContextMenu({
+      x: e.clientX,
+      y: e.clientY,
+      title: `Geçmiş (${item.database})`,
+      items: [
+        {
+          label: 'Editöre Yükle',
+          icon: <FileInput className="h-3.5 w-3.5" />,
+          onClick: () => setSql(item.sql),
+        },
+        {
+          label: 'Hemen Çalıştır',
+          icon: <Play className="h-3.5 w-3.5" />,
+          shortcut: 'Ctrl+Enter',
+          onClick: () => {
+            setSql(item.sql)
+            handleRun(item.sql)
+          },
+        },
+        {
+          label: 'SQL Sorgusunu Kopyala',
+          icon: <Copy className="h-3.5 w-3.5" />,
+          shortcut: 'Ctrl+C',
+          onClick: () => {
+            navigator.clipboard.writeText(item.sql)
+            onToast('Kopyalandı', 'SQL sorgusu panoya kopyalandı.', 'success')
+          },
+        },
+      ],
+    })
+  }
+
   if (!session.connected) {
     return (
       <div className="flex h-full flex-col items-center justify-center p-6 text-center space-y-3">
@@ -123,13 +242,17 @@ export default function SqlPanel({
     )
   }
 
+  const meta = getEngineMeta(session.engine)
+
   return (
     <div className="flex h-full flex-col">
-      {/* Header */}
       <div className="flex h-14 items-center px-4 border-b shrink-0 gap-2">
         <Terminal className="h-5 w-5 text-primary" />
         <h2 className="font-semibold">SQL Editörü</h2>
-        <Badge variant="outline" className="font-mono-code text-xs">
+        <Badge variant="outline" style={{ borderColor: meta.badgeColor }}>
+          {meta.shortLabel}
+        </Badge>
+        <Badge variant="secondary" className="font-mono-code text-xs">
           {session.database}
         </Badge>
         <div className="ml-auto flex items-center gap-2">
@@ -159,13 +282,11 @@ export default function SqlPanel({
       </div>
 
       <div className="flex-1 flex min-h-0">
-        {/* Main Editor + Results */}
         <div className="flex-1 flex flex-col min-w-0">
-          {/* Quick Templates Bar */}
           <div className="flex items-center gap-1.5 px-4 py-2 border-b bg-muted/20 overflow-x-auto shrink-0">
             <Sparkles className="h-3.5 w-3.5 text-muted-foreground shrink-0 mr-1" />
-            <span className="text-[11px] text-muted-foreground shrink-0">Şablonlar:</span>
-            {TEMPLATES.map((tpl) => (
+            <span className="text-[11px] text-muted-foreground shrink-0">{meta.shortLabel} Şablonları:</span>
+            {templates.map((tpl) => (
               <Button
                 key={tpl.label}
                 variant="ghost"
@@ -178,7 +299,6 @@ export default function SqlPanel({
             ))}
           </div>
 
-          {/* Editor Box */}
           <div className="p-3 border-b shrink-0 bg-card/50">
             <Textarea
               value={sql}
@@ -189,17 +309,16 @@ export default function SqlPanel({
                   handleRun()
                 }
               }}
-              placeholder="SELECT * FROM public.kullanicilar LIMIT 50;"
+              placeholder="SQL sorgunuzu yazın..."
               className="min-h-[150px] max-h-[260px] font-mono-code text-xs leading-relaxed resize-y"
               spellCheck={false}
             />
           </div>
 
-          {/* Results Area */}
           <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
             {!result ? (
               <div className="flex-1 flex items-center justify-center text-sm text-muted-foreground">
-                Sonuçları görmek için yukarıdan bir SQL sorgusu çalıştırın.
+                Sonuçları görmek için yukarıdan bir {meta.label} sorgusu çalıştırın.
               </div>
             ) : !result.ok ? (
               <div className="p-4">
@@ -283,6 +402,24 @@ export default function SqlPanel({
                                   {row.map((cell, ci) => (
                                     <td
                                       key={ci}
+                                      onContextMenu={(e) => {
+                                        e.preventDefault()
+                                        onContextMenu({
+                                          x: e.clientX,
+                                          y: e.clientY,
+                                          title: stmt.columns[ci],
+                                          items: [
+                                            {
+                                              label: 'Hücre Değerini Kopyala',
+                                              icon: <Copy className="h-3.5 w-3.5" />,
+                                              onClick: () => {
+                                                navigator.clipboard.writeText(cell ?? '')
+                                                onToast('Kopyalandı', 'Hücre kopyalandı.', 'success')
+                                              },
+                                            },
+                                          ],
+                                        })
+                                      }}
                                       className="px-3 py-1.5 border-r font-mono-code max-w-[320px] truncate"
                                       title={cell ?? 'NULL'}
                                     >
@@ -307,11 +444,10 @@ export default function SqlPanel({
           </div>
         </div>
 
-        {/* History Sidebar */}
         {showHistory && (
           <div className="w-72 border-l bg-muted/10 flex flex-col shrink-0">
             <div className="flex items-center justify-between px-3 py-2 border-b">
-              <span className="text-xs font-medium text-muted-foreground">Sorgu Geçmişi</span>
+              <span className="text-xs font-medium text-muted-foreground">Sorgu Geçmişi (Sağ tık)</span>
               {history.length > 0 && (
                 <Button
                   variant="ghost"
@@ -337,6 +473,7 @@ export default function SqlPanel({
                       key={item.id}
                       type="button"
                       onClick={() => setSql(item.sql)}
+                      onContextMenu={(e) => openHistoryContextMenu(e, item)}
                       onDoubleClick={() => {
                         setSql(item.sql)
                         handleRun(item.sql)
@@ -345,7 +482,7 @@ export default function SqlPanel({
                     >
                       <div className="flex items-center justify-between gap-1 mb-1">
                         <span className="text-[10px] font-mono-code text-muted-foreground truncate">
-                          {item.database}
+                          {getEngineMeta(item.engine).shortLabel} • {item.database}
                         </span>
                         <span className={`text-[10px] font-medium ${item.ok ? 'text-emerald-500' : 'text-destructive'}`}>
                           {item.ok ? `${item.execution_ms}ms` : 'Hata'}

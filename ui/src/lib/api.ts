@@ -7,11 +7,17 @@ import type {
   ConnectionTestResponse,
   DatabaseInfo,
   DeleteRowOp,
+  DetectedSystemInfo,
   ExportResponse,
   FilterRule,
+  InstallJobStatus,
   NewColumnSpec,
   QueryHistoryItem,
+  RemoteSshConfig,
+  SqlEngine,
   SqlExecuteResponse,
+  SqlInstallRequest,
+  SystemCheckResponse,
   TableDataResponse,
   TableInfo,
   TableStructureResponse,
@@ -43,6 +49,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  heartbeat: () => request<{ ok: boolean }>('/api/app/heartbeat', { method: 'POST' }),
+  quitApp: () => request<{ ok: boolean }>('/api/app/quit', { method: 'POST' }),
+
   getSession: () => request<ActiveSessionInfo>('/api/session'),
   listConnections: () => request<ConnectionProfile[]>('/api/connections'),
   saveConnection: (profile: Partial<ConnectionProfile>) =>
@@ -56,11 +65,13 @@ export const api = {
     }),
   parseUrl: (url: string) =>
     request<{
+      engine: SqlEngine
       host: string
       port: number
       username: string
       password: string
       database: string
+      file_path?: string | null
       ssl_mode: string
     }>('/api/connections/parse-url', {
       method: 'POST',
@@ -94,6 +105,11 @@ export const api = {
     request<{ ok: boolean; sql: string; message: string }>('/api/databases', {
       method: 'POST',
       body: JSON.stringify(payload),
+    }),
+  renameDatabase: (old_name: string, new_name: string) =>
+    request<{ ok: boolean; sql: string; message: string }>('/api/databases/rename', {
+      method: 'POST',
+      body: JSON.stringify({ old_name, new_name }),
     }),
   switchDatabase: (database: string) =>
     request<ActiveSessionInfo>('/api/databases/switch', {
@@ -147,10 +163,16 @@ export const api = {
     columns: NewColumnSpec[]
     comment?: string
     preview_only?: boolean
+    engine?: SqlEngine
   }) =>
     request<{ ok: boolean; sql: string; message?: string }>('/api/tables', {
       method: 'POST',
       body: JSON.stringify(payload),
+    }),
+  duplicateTable: (schema: string, table: string, new_name: string, include_data = true) =>
+    request<{ ok: boolean; sql: string; message: string }>('/api/tables/duplicate', {
+      method: 'POST',
+      body: JSON.stringify({ schema, table, new_name, include_data }),
     }),
   addColumn: (schema: string, table: string, column: NewColumnSpec) =>
     request<{ ok: boolean; sql: string; message: string }>('/api/tables/columns/add', {
@@ -214,6 +236,36 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify(settings),
     }),
+
+  checkSystem: () => request<SystemCheckResponse>('/api/system/check'),
+  installDependencies: () =>
+    request<{ ok: boolean; logs: string[]; status: SystemCheckResponse }>(
+      '/api/system/install-dependencies',
+      { method: 'POST' },
+    ),
+  updateFilli: () =>
+    request<{ ok: boolean; message: string }>('/api/system/update-filli', {
+      method: 'POST',
+    }),
+
+  detectLocalSystem: () => request<DetectedSystemInfo>('/api/installer/detect-local'),
+  detectRemoteSystem: (ssh: RemoteSshConfig) =>
+    request<DetectedSystemInfo>('/api/installer/detect-remote', {
+      method: 'POST',
+      body: JSON.stringify(ssh),
+    }),
+  previewInstall: (req: SqlInstallRequest, detected_pm?: string) =>
+    request<{ commands: string[] }>('/api/installer/preview', {
+      method: 'POST',
+      body: JSON.stringify({ request: req, detected_pm }),
+    }),
+  startInstall: (req: SqlInstallRequest) =>
+    request<InstallJobStatus>('/api/installer/start', {
+      method: 'POST',
+      body: JSON.stringify(req),
+    }),
+  getInstallJob: (id: string) =>
+    request<InstallJobStatus>(`/api/installer/jobs/${encodeURIComponent(id)}`),
 }
 
 export function downloadTextFile(filename: string, content: string, mimeType: string) {

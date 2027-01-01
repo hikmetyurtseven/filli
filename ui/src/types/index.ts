@@ -1,11 +1,112 @@
+export type SqlEngine =
+  | 'postgres'
+  | 'mysql'
+  | 'mariadb'
+  | 'sqlite'
+  | 'mssql'
+  | 'clickhouse'
+  | 'cockroachdb'
+
+export interface SqlEngineMeta {
+  id: SqlEngine
+  label: string
+  shortLabel: string
+  defaultPort: number
+  defaultUser: string
+  defaultDatabase: string
+  isFileBased?: boolean
+  badgeColor: string
+  description: string
+}
+
+export const SQL_ENGINES: SqlEngineMeta[] = [
+  {
+    id: 'postgres',
+    label: 'PostgreSQL',
+    shortLabel: 'PG',
+    defaultPort: 5432,
+    defaultUser: 'postgres',
+    defaultDatabase: 'postgres',
+    badgeColor: '#336791',
+    description: 'Gelişmiş açık kaynaklı ilişkisel veritabanı (Supabase, Neon, RDS uyumlu)',
+  },
+  {
+    id: 'mysql',
+    label: 'MySQL',
+    shortLabel: 'MySQL',
+    defaultPort: 3306,
+    defaultUser: 'root',
+    defaultDatabase: 'mysql',
+    badgeColor: '#00758f',
+    description: 'Dünyanın en yaygın açık kaynak web ve uygulama veritabanı',
+  },
+  {
+    id: 'mariadb',
+    label: 'MariaDB',
+    shortLabel: 'MariaDB',
+    defaultPort: 3306,
+    defaultUser: 'root',
+    defaultDatabase: 'mysql',
+    badgeColor: '#c0765a',
+    description: 'Yüksek performanslı MySQL uyumlu topluluk veritabanı sunucusu',
+  },
+  {
+    id: 'sqlite',
+    label: 'SQLite',
+    shortLabel: 'SQLite',
+    defaultPort: 0,
+    defaultUser: '',
+    defaultDatabase: 'main',
+    isFileBased: true,
+    badgeColor: '#0f80cc',
+    description: 'Sunucusuz, tek dosyalı gömülü yerel SQL motoru (.db / .sqlite / :memory:)',
+  },
+  {
+    id: 'mssql',
+    label: 'Microsoft SQL Server (T-SQL)',
+    shortLabel: 'MSSQL',
+    defaultPort: 1433,
+    defaultUser: 'sa',
+    defaultDatabase: 'master',
+    badgeColor: '#cc2927',
+    description: 'Kurumsal Microsoft SQL Server ve Azure SQL (T-SQL / TDS protokolü)',
+  },
+  {
+    id: 'clickhouse',
+    label: 'ClickHouse',
+    shortLabel: 'CH',
+    defaultPort: 8123,
+    defaultUser: 'default',
+    defaultDatabase: 'default',
+    badgeColor: '#d9a300',
+    description: 'Ultra hızlı sütun bazlı analitik OLAP SQL veritabanı',
+  },
+  {
+    id: 'cockroachdb',
+    label: 'CockroachDB',
+    shortLabel: 'CRDB',
+    defaultPort: 26257,
+    defaultUser: 'root',
+    defaultDatabase: 'defaultdb',
+    badgeColor: '#6933ff',
+    description: 'Bulut tabanlı dağıtık, yüksek erişilebilirlikli PostgreSQL uyumlu SQL',
+  },
+]
+
+export function getEngineMeta(engine?: string): SqlEngineMeta {
+  return SQL_ENGINES.find((e) => e.id === engine) || SQL_ENGINES[0]
+}
+
 export interface ConnectionProfile {
   id: string
+  engine: SqlEngine
   name: string
   host: string
   port: number
   username: string
   password: string
   database: string
+  file_path?: string
   ssl_mode: 'disable' | 'prefer' | 'require'
   environment: 'local' | 'development' | 'production'
   color?: string | null
@@ -14,11 +115,13 @@ export interface ConnectionProfile {
 }
 
 export interface ConnectionTestRequest {
+  engine: SqlEngine
   host: string
   port: number
   username: string
   password: string
   database: string
+  file_path?: string
   ssl_mode: string
 }
 
@@ -33,12 +136,14 @@ export interface ConnectionTestResponse {
 
 export interface ActiveSessionInfo {
   connected: boolean
+  engine: SqlEngine
   profile_id?: string | null
   name: string
   host: string
   port: number
   username: string
   database: string
+  file_path?: string | null
   ssl_mode: string
   environment: string
   version?: string | null
@@ -179,6 +284,7 @@ export interface SqlExecuteResponse {
 
 export interface QueryHistoryItem {
   id: string
+  engine?: SqlEngine
   sql: string
   database: string
   connection_name: string
@@ -196,11 +302,122 @@ export interface ExportResponse {
   row_count: number
 }
 
+export type ThemeId =
+  | 'dark'
+  | 'default'
+  | 'github'
+  | 'github-dark'
+  | 'dracula'
+  | 'nord'
+  | 'catppuccin'
+  | 'tokyo-night'
+  | 'emerald'
+  | 'sunset'
+  | 'monokai'
+  | 'ocean'
+
+export type AccentColorId =
+  | 'theme'
+  | 'blue'
+  | 'emerald'
+  | 'violet'
+  | 'amber'
+  | 'rose'
+  | 'cyan'
+  | 'orange'
+
 export interface AppSettings {
-  theme: 'default' | 'dark' | 'github' | 'dracula'
+  theme: ThemeId
+  accent_color: AccentColorId
+  font_scale: 'small' | 'normal' | 'large'
+  grid_density: 'compact' | 'normal' | 'comfortable'
+  sidebar_position: 'left' | 'right'
+  striped_rows: boolean
+  show_cell_borders: boolean
+  border_radius: 'sharp' | 'modern' | 'rounded'
+  code_font: 'jetbrains' | 'fira' | 'cascadia' | 'consolas'
   default_page_size: number
   confirm_dangerous_actions: boolean
   auto_limit_sql: boolean
+  auto_check_updates: boolean
+  auto_check_dependencies: boolean
+}
+
+export interface DependencyItem {
+  id: string
+  name: string
+  description: string
+  required: boolean
+  installed: boolean
+  version?: string | null
+  install_hint: string
+}
+
+export interface SystemCheckResponse {
+  current_version: string
+  latest_version?: string | null
+  update_available: boolean
+  release_url?: string | null
+  download_url?: string | null
+  release_notes?: string | null
+  dependencies_ok: boolean
+  missing_count: number
+  dependencies: DependencyItem[]
+  data_dir: string
+  data_file: string
+  os_name: string
+  os_arch: string
+  checked_at: string
+}
+
+export interface RemoteSshConfig {
+  host: string
+  port: number
+  username: string
+  auth_type: 'password' | 'key'
+  password?: string
+  private_key_path?: string
+  use_sudo: boolean
+}
+
+export interface DetectedSystemInfo {
+  ok: boolean
+  target: 'local' | 'remote'
+  os_id: string
+  os_name: string
+  os_version: string
+  arch: string
+  package_manager: string
+  disk_free?: string | null
+  ram_total?: string | null
+  installed_engines: string[]
+  message: string
+}
+
+export interface SqlInstallRequest {
+  target: 'local' | 'remote'
+  engine: SqlEngine
+  version?: string
+  port: number
+  admin_password: string
+  initial_database?: string
+  allow_remote: boolean
+  auto_start: boolean
+  auto_add_connection: boolean
+  sqlite_file_name?: string
+  remote?: RemoteSshConfig
+}
+
+export interface InstallJobStatus {
+  id: string
+  engine: SqlEngine
+  target: 'local' | 'remote'
+  status: 'running' | 'completed' | 'failed'
+  progress: number
+  step: string
+  logs: string[]
+  error?: string | null
+  created_profile_id?: string | null
 }
 
 export interface ToastMessage {

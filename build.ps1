@@ -1,5 +1,5 @@
 $ErrorActionPreference = "Stop"
-Write-Host "1/3 - Filli arayuzu (gemiui / React) derleniyor..." -ForegroundColor Cyan
+Write-Host "1/3 - Filli arayuzu (React) derleniyor..." -ForegroundColor Cyan
 Push-Location "$PSScriptRoot\ui"
 try {
     npm run build

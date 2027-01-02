@@ -15,7 +15,7 @@
 <p>
   <a href="https://github.com/hikmetyurtseven/filli/releases/latest"><img src="https://img.shields.io/badge/release-v1.0.7-2563eb?style=flat-square" alt="v1.0.7" /></a>
   <a href="https://www.rust-lang.org/"><img src="https://img.shields.io/badge/Backend-Rust%20(Tokio%20%2B%20Axum)-orange?style=flat-square&logo=rust" alt="Rust" /></a>
-  <a href="https://github.com/MarkShawn2020/gemiui"><img src="https://img.shields.io/badge/UI-React%20%2B%20gemiui-3b82f6?style=flat-square&logo=react" alt="React + gemiui" /></a>
+  <img src="https://img.shields.io/badge/UI-React%20%2B%20Tailwind%20CSS-3b82f6?style=flat-square&logo=react" alt="React + Tailwind CSS" />
   <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20Linux-64748b?style=flat-square" alt="Windows & Linux" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-10b981?style=flat-square" alt="MIT License" /></a>
 </p>
@@ -153,6 +153,6 @@ Or run the helper scripts: `.\build.ps1` on Windows, `./build.sh` on Linux/macOS
 
 ---
 
-## 📄 License & Acknowledgements
+## 📄 License
 
-UI design tokens are adapted from [`MarkShawn2020/gemiui`](https://github.com/MarkShawn2020/gemiui). Released under the **[MIT License](LICENSE)**.
+Released under the **[MIT License](LICENSE)**.

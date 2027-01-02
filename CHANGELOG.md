@@ -67,4 +67,4 @@
 ## [1.0.0] - 2026-12-29
 
 ### Eklendi
-- İlk sürüm: Rust + `gemiui` tabanlı PostgreSQL yöneticisi, Windows ve Linux derlemeleri.
+- İlk sürüm: Rust + React tabanlı PostgreSQL yöneticisi, Windows ve Linux derlemeleri.

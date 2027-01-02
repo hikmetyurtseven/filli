@@ -1,7 +1,7 @@
 {
   "name": "filli-ui",
   "version": "1.0.0",
-  "description": "Filli — Modern PostgreSQL Manager UI (powered by gemiui design system)",
+  "description": "Filli — Modern Universal SQL Manager UI",
   "private": true,
   "scripts": {
     "dev": "vite",

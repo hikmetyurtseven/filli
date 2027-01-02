@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Design tokens based on MarkShawn2020/gemiui expanded with 12 modern themes & UI customization tokens */
+/* Filli UI design tokens — 14 modern themes (including Liquid Glass) & customization tokens */
 @layer base {
   :root {
     color-scheme: light;

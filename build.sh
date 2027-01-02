@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-echo "1/2 - Filli arayuzu (gemiui / React) derleniyor..."
+echo "1/2 - Filli arayuzu (React) derleniyor..."
 cd "$ROOT_DIR/ui"
 npm run build
 
